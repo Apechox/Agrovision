@@ -19,6 +19,8 @@ from funciones.caracteristicas.peso import PesoEvaluator
 from funciones.registro import SessionRegistry, describir_calibracion
 from funciones.segmentación.seg import ClassicSegmenter
 from funciones.tracking.track import CentroidTracker
+from funciones.caracteristicas.confirmacion_especie import ConfirmadorEspecie
+from funciones.caracteristicas.perfiles import Perfil, PerfilInvalido, PERFILES_DIR
 
 
 class Evaluadores:
@@ -123,20 +125,31 @@ def _texto(img, linea, x, y, color=(0, 255, 0)):
     cv2.putText(img, linea, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
 
 
-def annotate(frame, tracked, results, modo="interfaz"):
+def annotate(frame, tracked, results, modo="interfaz", estados_especie=None):
     """modo='interfaz' -> solo el ID.
     modo='prueba' -> métricas limpias sobre el video (estilo original).
     """
     annotated = frame.copy()
-    for obj, result in zip(tracked, results):
+    for i, (obj, result) in enumerate(zip(tracked, results)):
         x, y, _, _ = obj["bbox"]
         cv2.drawContours(annotated, [obj["contour"]], -1, (0, 255, 0), 2)
         cv2.circle(annotated, obj["centroid"], 4, (0, 255, 0), -1)
 
+        estado = estados_especie[i] if estados_especie is not None else None
+        texto_especie = None
+        if estado is not None and estado["especie"] is not None:
+            if estado["confirmado"] and estado.get("no_identificado"):
+                texto_especie = "No identificado"
+            elif estado["confirmado"]:
+                sufijo = " (sin perfil propio, usa tomate)" if estado["fallback"] else ""
+                texto_especie = f'{estado["especie"]} confirmado -> {estado["perfil_activo"]}{sufijo}'
+            else:
+                texto_especie = f'{estado["especie"]} pendiente ({estado["confianza"]:.2f})'
+
         if modo == "interfaz":
             etiqueta = f'ID {obj["id"]}'
-            if "tipo_detectado" in obj:
-                etiqueta += f' {obj["tipo_detectado"]} ({obj["confianza"]:.2f})'
+            if texto_especie:
+                etiqueta += f' | {texto_especie}'
             _texto(annotated, etiqueta, x, max(16, y - 8))
             continue
 
@@ -146,20 +159,14 @@ def annotate(frame, tracked, results, modo="interfaz"):
         cal, pes = result["calibre"], result["peso"]
         mad, man = result["madurez"], result["manchas"]
 
-        # Ancho / Calibre
         if cal["ancho_mm"] is not None:
             ancho = f'{cal["ancho_mm"]} mm (prov.)' if not cal["calibracion_validada"] else f'{cal["ancho_mm"]} mm'
             ancho += f' [{cal["categoria"]}]' if cal["categoria"] else f' [{cal["estado"]}]'
         else:
             ancho = cal["estado"]
 
-        # Peso
         peso = f'{pes["peso_g"]} g' if pes["peso_g"] is not None else pes["estado"]
-
-        # Madurez (sin ratios en pantalla)
         madurez = mad["label"]
-
-        # Manchas (con porcentaje solo si hay defecto)
         manchas = man["label"]
         if man["defect_ratio"] is not None and man["defect_ratio"] > 0:
             manchas += f' ({man["defect_ratio"] * 100:.1f}%)'
@@ -170,10 +177,9 @@ def annotate(frame, tracked, results, modo="interfaz"):
             f"Madurez: {madurez}",
             f"Manchas: {manchas}",
         ]
-        if "tipo_detectado" in obj:
-            lines.insert(1, f'Especie: {obj["tipo_detectado"]} ({obj["confianza"]:.2f})')
+        if texto_especie:
+            lines.insert(1, f'Especie: {texto_especie}')
 
-        # Bloque apilado encima del tomate
         top = max(16, y - 8 - 18 * len(lines))
         for k, line in enumerate(lines):
             _texto(annotated, line, x, top + 18 * k)
@@ -197,10 +203,15 @@ def preview(
     frame_idx,
     timestamp,
     modo="interfaz",
+    confirmador=None,
 ):
     raw_mask, clean_mask, instances = segmenter.process_with_masks(frame)
     tracked = tracker.update(instances)
     results = evaluate_instances(frame, tracked, ev)
+
+    estados_especie = None
+    if confirmador is not None:
+        estados_especie = [confirmador.actualizar(obj) for obj in tracked]
 
     if registry is not None:
         for obj, result in zip(tracked, results):
@@ -210,7 +221,7 @@ def preview(
             registry.observe(obj["id"], row, _dist_centro(obj, ev.calibrator), frame_idx)
         registry.tick(frame_idx)
 
-    annotated = annotate(frame, tracked, results, modo)
+    annotated = annotate(frame, tracked, results, modo, estados_especie)
 
     if any(e["code"] == "ASSOCIATION_AMBIGUOUS" for e in getattr(tracker, "last_events", [])):
         cv2.putText(
@@ -339,6 +350,11 @@ def main():
     else:
         segmenter = ClassicSegmenter(hsv_lower=args.hsv_min, hsv_upper=args.hsv_max)
 
+    confirmador = ConfirmadorEspecie(
+        directorio_perfiles=PERFILES_DIR,
+        perfil_por_defecto=args.perfil,
+    )
+
     if args.tracker == "kalman":
         from funciones.tracking.track_kalman import KalmanCentroidTracker
 
@@ -395,6 +411,7 @@ def main():
             1,
             time.time(),
             args.modo,
+            confirmador=confirmador,
         )
         if args.salida_foto:
             args.salida_foto.mkdir(parents=True, exist_ok=True)
@@ -438,6 +455,7 @@ def main():
                 meta["frame_idx"],
                 meta["timestamp"],
                 args.modo,
+                confirmador=confirmador,
             )
 
             # Acumular IDs observados para el resumen

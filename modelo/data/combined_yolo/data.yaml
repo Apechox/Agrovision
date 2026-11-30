@@ -1,0 +1,11 @@
+path: D:/Cosas U/Proyecto2/Agrovision/modelo/data/combined_yolo
+train: images/train
+val: images/val
+test: images/test
+names:
+  0: tomate
+  1: manzana
+  2: frutilla
+  3: uva
+  4: pimenton
+  5: no_reconocido
