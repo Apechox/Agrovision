@@ -98,6 +98,27 @@ class ClassicSegmenter:
             contornos.extend(cnts)
         return contornos
 
+    @staticmethod
+    def _parece_tomate(frame, contorno, bbox):
+        """Regla conservadora para tomates rojos de cinta: forma compacta y rojo dominante.
+
+        La fracción se mide sobre el contorno relleno original, independientemente
+        de los umbrales que el operador use para encontrar candidatos.
+        """
+        x, y, w, h = bbox
+        perimetro = cv2.arcLength(contorno, True)
+        circularidad = 4 * np.pi * cv2.contourArea(contorno) / perimetro**2 if perimetro else 0
+        if min(w, h) < 0.70 * max(w, h) or circularidad < 0.55:
+            return False
+
+        hsv = cv2.cvtColor(frame[y:y+h, x:x+w], cv2.COLOR_BGR2HSV)
+        rojo = cv2.bitwise_or(cv2.inRange(hsv, (0, 135, 50), (8, 255, 255)),
+                              cv2.inRange(hsv, (172, 135, 50), (179, 255, 255)))
+        mascara = np.zeros((h, w), np.uint8)
+        cv2.drawContours(mascara, [contorno], -1, 255, cv2.FILLED, offset=(-x, -y))
+        pixeles_rojos = cv2.countNonZero(cv2.bitwise_and(rojo, mascara))
+        return pixeles_rojos >= 0.65 * cv2.countNonZero(mascara)
+
     def process_with_masks(self, frame):
         """Devuelve la máscara inicial, la máscara limpia y las detecciones."""
         raw_mask = self._mascara_color(frame)
@@ -140,6 +161,7 @@ class ClassicSegmenter:
                 "centroid": (cx, cy),
                 "area_px": float(area),
                 "contour": cnt,
+                "candidato_tomate_clasico": not touching_border and self._parece_tomate(frame, cnt, (x, y, w, h)),
                 "is_valid_mask": not touching_border
             })
 

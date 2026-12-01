@@ -190,6 +190,8 @@ class SesionRegistro:
     # ---------- captura: main_test / pipeline ----------
     def observe(self, obj_id, fila, dist_centro, frame_idx):
         """Observación ya armada por `main_test.build_row` (claves del pipeline)."""
+        if fila.get("tipo") != "tomate":
+            return False
         f = fila
         v = lambda k: _vacio(f.get(k, ""))  # noqa: E731
         estado = v("calibre_estado")
@@ -199,7 +201,7 @@ class SesionRegistro:
         norm = {
             "sesion": f.get("session_id", self.id_sesion), "fuente": f.get("fuente", self.fuente),
             "id": obj_id, "cuadro": frame_idx, "instante": f.get("timestamp", 0),
-            "tipo": v("tipo") or "Tomate", "ancho_px": v("ancho_px"), "ancho_mm": v("ancho_mm"),
+            "tipo": f["tipo"], "ancho_px": v("ancho_px"), "ancho_mm": v("ancho_mm"),
             "peso_g": v("peso_g"),
             "calibre": v("calibre_categoria") or (estado if estado in ESTADOS_SIN_CATEGORIA else ""),
             "estado_calibre": estado, "madurez": v("madurez_label"), "manchas": v("manchas_label"),

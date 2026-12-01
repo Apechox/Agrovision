@@ -95,6 +95,41 @@ También puedes seleccionar una cámara que OpenCV reconozca en el equipo.
 
 Los atajos se desactivan mientras escribes en un campo de entrada.
 
+## Dos flujos de inspección para el Hito 3
+
+Desde la raíz del proyecto, sustituye `cinta.mp4` por la ruta del video. El segundo
+comando requiere Ultralytics y PyTorch instalados en el entorno.
+
+```bash
+python main_test.py cinta.mp4 --segmentador clasico --sin-ventanas --modo prueba --salida-video salidas/clasico.mp4 --salida-csv salidas/clasico.csv
+python main_test.py cinta.mp4 --segmentador yolo --modelo-yolo modelo/pesos/especies_v3_best.pt --sin-ventanas --modo prueba --salida-video salidas/yolo.mp4 --salida-csv salidas/yolo.csv
+```
+
+En la ejecución por consola, el flujo clásico segmenta por HSV y contornos.
+Para la cinta de tomates rojos exige una forma compacta y rojo saturado en al
+menos el 65 % del contorno relleno. Los tomates verdes pueden quedar excluidos
+y otros objetos rojos de forma similar pueden pasar la regla. YOLO propone la
+especie y la máscara por instancia en el cuadro completo.
+
+Ambos flujos mantienen el ID de los objetos detectados. Para medir y registrar
+un tomate en video se requieren cinco cuadros consecutivos de evidencia positiva
+para ese ID, una máscara válida y el centroide dentro de la zona de medición.
+En video se usa el umbral original de YOLO de 0,60. Para un ensayo de sensibilidad
+se puede ejecutar el mismo comando con `--confianza-tomate 0.80` y otras rutas de salida. Un descarte se conserva mientras se observa ese ID. Una ausencia, una
+contradicción o una predicción débil interrumpen la confirmación de tomate. Las fotos se
+evalúan una vez, con la misma regla clásica o con confianza YOLO mínima de 0,80.
+Los estados pendientes y de no interés se ven en pantalla. Solo los tomates
+admitidos activan calibre, peso, madurez y manchas y generan filas en el CSV.
+
+### Montaje experimental en cinta
+
+La [grabación del montaje, las medidas y el esquema de referencia](https://github.com/TomasChac/AGROVISION/releases/tag/v1.0.0)
+corresponden a dos configuraciones. En ambas, los 400 mm de ancho corresponden a
+la banda negra móvil. Las dimensiones por toma están en `MEDIDAS.txt`. Para
+reproducir los comandos anteriores con una escena mixta, descarga
+`SET1-CEBOLLAS-TOMATES.mp4` y úsalo como entrada en ambos. Revisa la escala
+px/mm de la toma antes de interpretar dimensiones físicas o estimaciones de peso.
+
 ## Configuración y resultados
 
 - `config/calib.json` contiene la escala, la zona y las condiciones de calibración.

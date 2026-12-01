@@ -19,8 +19,7 @@ from funciones.caracteristicas.peso import PesoEvaluator
 from funciones.registro import SessionRegistry, describir_calibracion
 from funciones.segmentación.seg import ClassicSegmenter
 from funciones.tracking.track import CentroidTracker
-from funciones.caracteristicas.confirmacion_especie import ConfirmadorEspecie
-from funciones.caracteristicas.perfiles import Perfil, PerfilInvalido, PERFILES_DIR
+from funciones.caracteristicas.confirmacion_especie import ConfirmadorEspecie, etiqueta_especie
 
 
 class Evaluadores:
@@ -77,6 +76,17 @@ def evaluate_instances(frame, tracked, ev):
     return results
 
 
+def evaluar_tomates_en_zona(frame, objetos, ev, confirmador):
+    """Autoriza cada ID con la evidencia del cuadro antes de invocar cualquier evaluador."""
+    estados = confirmador.clasificar_cuadro(objetos)
+    medibles = [obj for obj, estado in zip(objetos, estados)
+                if estado["perfil_activo"] == ev.perfil.tipo == "tomate"
+                and obj.get("is_valid_mask", True)
+                and ev.calibrator.is_inside_valid_zone(obj["centroid"])]
+    resultados = evaluate_instances(frame, medibles, ev) if medibles else []
+    return estados, {obj["id"]: r for obj, r in zip(medibles, resultados)}
+
+
 def _v(x):
     """Dato ausente => cadena vacía."""
     return "" if x is None else x
@@ -130,23 +140,14 @@ def annotate(frame, tracked, results, modo="interfaz", estados_especie=None):
     modo='prueba' -> métricas limpias sobre el video (estilo original).
     """
     annotated = frame.copy()
-    for i, (obj, result) in enumerate(zip(tracked, results)):
+    for i, obj in enumerate(tracked):
+        result = results.get(obj["id"])
         x, y, _, _ = obj["bbox"]
         cv2.drawContours(annotated, [obj["contour"]], -1, (0, 255, 0), 2)
         cv2.circle(annotated, obj["centroid"], 4, (0, 255, 0), -1)
 
-        estado = estados_especie[i] if estados_especie is not None else None
-        texto_especie = None
-        if estado is not None and estado["especie"] is not None:
-            if estado["confirmado"] and estado.get("no_identificado"):
-                texto_especie = "No identificado"
-            elif estado["confirmado"]:
-                sufijo = " (sin perfil propio, usa tomate)" if estado["fallback"] else ""
-                texto_especie = f'{estado["especie"]} confirmado -> {estado["perfil_activo"]}{sufijo}'
-            else:
-                texto_especie = f'{estado["especie"]} pendiente ({estado["confianza"]:.2f})'
-
-        if modo == "interfaz":
+        texto_especie = etiqueta_especie(estados_especie[i]) if estados_especie else None
+        if modo == "interfaz" or result is None:
             etiqueta = f'ID {obj["id"]}'
             if texto_especie:
                 etiqueta += f' | {texto_especie}'
@@ -203,23 +204,21 @@ def preview(
     frame_idx,
     timestamp,
     modo="interfaz",
-    confirmador=None,
+    *,
+    confirmador,
 ):
     raw_mask, clean_mask, instances = segmenter.process_with_masks(frame)
     tracked = tracker.update(instances)
-    results = evaluate_instances(frame, tracked, ev)
-
-    estados_especie = None
-    if confirmador is not None:
-        estados_especie = [confirmador.actualizar(obj) for obj in tracked]
+    estados_especie, results = evaluar_tomates_en_zona(frame, tracked, ev, confirmador)
 
     if registry is not None:
-        for obj, result in zip(tracked, results):
-            if not result["calibre"]["en_zona_medicion"]:
+        for obj in tracked:
+            result = results.get(obj["id"])
+            if result is None:
                 continue
             row = build_row(session_id, frame_idx, timestamp, obj, result, ev)
             registry.observe(obj["id"], row, _dist_centro(obj, ev.calibrator), frame_idx)
-        registry.tick(frame_idx)
+        registry.confirmar_ausentes({obj["id"] for obj in tracked})
 
     annotated = annotate(frame, tracked, results, modo, estados_especie)
 
@@ -242,7 +241,7 @@ def preview(
 
     return {
         "Detecciones": annotated,
-        "Mascara HSV": raw_mask,
+        ("Mascara HSV" if isinstance(segmenter, ClassicSegmenter) else "Mascara YOLO"): raw_mask,
         "Mascara limpia": clean_mask,
     }
 
@@ -316,7 +315,12 @@ def main():
         help="clasico = HSV + contornos; yolo = modelo entrenado (requiere --modelo-yolo).",
     )
     parser.add_argument("--modelo-yolo", type=Path, help="Ruta a los pesos .pt entrenados.")
+    parser.add_argument("--confianza-tomate", type=float,
+                        help="Confianza mínima de YOLO para admitir tomate (video: 0.60, foto: 0.80).")
     args = parser.parse_args()
+    if args.confianza_tomate is not None:
+        if args.segmentador != "yolo" or not 0 <= args.confianza_tomate <= 1:
+            parser.error("--confianza-tomate requiere YOLO y un valor entre 0 y 1.")
 
     if args.foto and args.video:
         parser.error("Indica una foto o un video.")
@@ -350,10 +354,11 @@ def main():
     else:
         segmenter = ClassicSegmenter(hsv_lower=args.hsv_min, hsv_upper=args.hsv_max)
 
-    confirmador = ConfirmadorEspecie(
-        directorio_perfiles=PERFILES_DIR,
-        perfil_por_defecto=args.perfil,
-    )
+    umbral_tomate = args.confianza_tomate
+    if umbral_tomate is None:
+        umbral_tomate = 0.8 if args.foto else 0.6
+    confirmador = ConfirmadorEspecie(frames_confirmacion=1 if args.foto else 5,
+                                     umbral_tomate=umbral_tomate)
 
     if args.tracker == "kalman":
         from funciones.tracking.track_kalman import KalmanCentroidTracker
@@ -506,6 +511,10 @@ def main():
             "estado_final": motivo,
             "opencv": cv2.__version__,
         }
+        stats["segmentador"] = args.segmentador
+        if args.segmentador == "yolo":
+            stats["modelo"] = str(args.modelo_yolo)
+            stats["confianza_tomate"] = umbral_tomate
         if args.video and Path(args.video).is_file():
             with open(args.video, "rb") as input_file:
                 stats["sha256"] = hashlib.file_digest(input_file, "sha256").hexdigest()
