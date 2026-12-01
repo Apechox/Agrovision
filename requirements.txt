@@ -1,0 +1,18 @@
+# Dependencias de AgroVision.
+# Instalar con el entorno virtual activado:   python -m pip install -r requirements.txt
+#
+# Probado en Windows con Python 3.13.3. El README indica Python 3.14 y los pines de
+# requirements-tracking.txt (numpy 2.5.4, scipy 1.18.1); por eso numpy y scipy van con rango
+# y no con versión exacta. Si algo falla, probar primero con esas versiones.
+
+# --- Núcleo: pipeline (main_test.py), seguimiento e interfaz web (python -m web.server) ---
+opencv-python==5.0.0.93
+numpy>=2.4,<3
+scipy>=1.17,<2   # funciones/tracking/association.py (asignación óptima de IDs)
+
+# --- Opcional: interfaz de escritorio con Tkinter (python -m interfaz.app) ---
+# pillow
+# matplotlib
+
+# --- Opcional: modelo de especie YOLO por línea de comandos (carpeta modelo/) ---
+# ultralytics
