@@ -434,9 +434,11 @@ class Motor:
             if not self._vigente(detener):
                 return
             if frame is None:  # error de lectura (sección 6.1): se marca y se sigue con el resto
-                sesion.incidencia("Fuente", f"No se pudo leer la imagen {ruta.name}")
+                # Se informa el nombre que eligió el usuario, no el de la copia temporal (fuente_N.ext).
+                nombre = item["fuente"][2]
+                sesion.incidencia("Fuente", f"No se pudo leer la imagen {nombre}")
                 item["estado"] = ERROR
-                self.mensaje = f"Error de lectura en {ruta.name}"
+                self.mensaje = f"Error de lectura en {nombre}"
                 return
             self.frame_vista = frame
             self._configurar(pipeline, frame, sesion)
@@ -459,6 +461,7 @@ class Motor:
         tipo, valor, _ = item["fuente"]
         origen = str(valor) if tipo == "archivo" else int(valor)
         fuente = VideoSource(source=origen, session_id=sesion.id_sesion)
+        esperados = self._cuadros_esperados(fuente, tipo)
         try:
             while not detener.is_set():
                 self._esperar_pausa(detener)  # en pausa no se lee ningún cuadro: al continuar sigue donde quedó
@@ -467,7 +470,7 @@ class Motor:
                 t0 = time.perf_counter()
                 estado, meta, cuadro = fuente.read_frame()
                 if meta["suspend_observations"]:
-                    self._fuente_terminada(estado, meta, sesion, item, detener)
+                    self._fuente_terminada(estado, meta, sesion, item, detener, esperados)
                     break
                 with self.lock:  # recoge los sliders y la zona también durante el video
                     self._configurar(pipeline, cuadro, sesion)
@@ -501,12 +504,45 @@ class Motor:
             self.frame_id += 1
             self.cuadros += 1
 
-    def _fuente_terminada(self, estado, meta, sesion, item, detener):
+    @staticmethod
+    def _cuadros_esperados(fuente, tipo):
+        """Cuadros que el archivo declara tener (0 si no se sabe: cámara o contenedor sin dato).
+
+        VideoSource no distingue un video que termina bien de uno cortado a la mitad: en ambos
+        casos la lectura falla igual. Contrastar lo leído con lo declarado es la forma de
+        detectar un archivo incompleto (RF11) sin tocar el módulo de adquisición.
+        """
+        if tipo != "archivo" or fuente.cap is None:
+            return 0
+        try:
+            return max(0, int(fuente.cap.get(cv2.CAP_PROP_FRAME_COUNT)))
+        except (TypeError, ValueError):
+            return 0
+
+    @staticmethod
+    def _archivo_incompleto(leidos, esperados):
+        """True si faltan más cuadros que la tolerancia (2 % o 2 cuadros, lo que sea mayor).
+
+        La tolerancia evita falsos avisos: algunos contenedores declaran un total aproximado.
+        """
+        return esperados > 0 and (esperados - leidos) > max(2, esperados * 0.02)
+
+    def _fuente_terminada(self, estado, meta, sesion, item, detener, esperados=0):
         with self.lock:
             if detener.is_set() or not self._vigente(detener):
                 return
             if estado == SourceState.EOF and meta["frame_idx"] > 0:
-                self.mensaje = f"Fin de {item['fuente'][2]}"
+                if not self._archivo_incompleto(meta["frame_idx"], esperados):
+                    self.mensaje = f"Fin de {item['fuente'][2]}"
+                    return
+                # El archivo terminó antes de lo que declara: no es un fin normal (RF11).
+                causa = (f"Archivo incompleto: se leyeron {meta['frame_idx']} de "
+                         f"{esperados} cuadros")
+                sesion.incidencia("Fuente", causa)
+                sesion.cerrar("Interrumpido")
+                item["estado"] = INTERRUMPIDO
+                self.interrumpida = True  # RF8: lo visible ya no es una observación actual
+                self.mensaje = f"Fuente interrumpida: {item['fuente'][2]}. {causa}."
                 return
             causa = ("No se pudo abrir la fuente" if meta["frame_idx"] == 0
                      else "Se perdió la señal de la fuente")
