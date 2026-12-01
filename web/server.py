@@ -210,6 +210,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._accion(m.fijar_distancia(d["distancia_cm"]))
             except (ValueError, KeyError, TypeError):
                 return self._accion((False, "Cuerpo inválido: se espera {distancia_cm}"))
+        if url.path == "/api/config/guardar":
+            return self._accion(m.guardar_config())
+        if url.path == "/api/config/cargar":
+            return self._accion(m.cargar_config())
         if url.path == "/api/cola/quitar":
             try:
                 return self._accion(m.quitar(int(consulta.get("i", [""])[0])))

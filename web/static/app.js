@@ -24,13 +24,15 @@ const ETAPAS = [
   { n: 4, t: 'Calibración', a: 'calib.py', ok: true, vista: 'detecciones',
     d: 'Convierte el ancho en píxeles a mm (ancho_px / px_por_mm), solo dentro de la zona de medición. ' +
        'La escala todavía NO está validada con pie de metro (RF4).' },
-  { n: 5, t: 'Madurez', a: 'madurez.py', ok: false, vista: 'detecciones',
-    d: 'Pendiente: el módulo A3.1 no está integrado en el repositorio (RF3).' },
-  { n: 6, t: 'Manchas', a: 'manchas.py', ok: false, vista: 'detecciones',
-    d: 'Pendiente: el módulo A3.2 no está integrado en el repositorio (RF5).' },
-  { n: 7, t: 'Registro', a: 'sesion.py', ok: true, vista: 'detecciones',
-    d: 'Guarda una sola fila por ID (la observación más cercana al centro de la zona) y exporta CSV. ' +
-       'Es provisional hasta integrar el módulo M6 (RF7).' },
+  { n: 5, t: 'Madurez', a: 'madurez.py', ok: true, vista: 'detecciones',
+    d: 'Calcula los descriptores de color C (transición) y R (rojo maduro) dentro de la máscara del tomate, ' +
+       'sin sombras ni reflejos, y la clasifica según el perfil. Si no hay píxeles suficientes: "No evaluable" (RF3).' },
+  { n: 6, t: 'Manchas', a: 'manchas.py', ok: true, vista: 'detecciones',
+    d: 'Detecta regiones oscuras dentro de la máscara, descarta reflejos y limpia el ruido; el porcentaje se ' +
+       'calcula sobre el área evaluable (RF5).' },
+  { n: 7, t: 'Registro', a: 'registro.py', ok: true, vista: 'detecciones',
+    d: 'Guarda una sola fila por ID (la observación más cercana al centro de la zona) y exporta CSV ' +
+       'con tipo, medidas, etiquetas, estados y versiones (RF7).' },
 ];
 const ESTADOS = {
   ESPERANDO: ['Esperando fuente', 'pill-espera'], LISTO: ['Lista para iniciar', 'pill-listo'],
@@ -56,6 +58,9 @@ async function post(url, opciones = {}) {
   }
 }
 const mm = (v) => (v === null || v === undefined || v === '' ? '—' : Number(v).toFixed(1));
+// Peso de una observación: el valor si existe; si no, el estado del módulo ("No evaluable", etc.) o "—".
+const peso = (o) => (o.peso_g !== null && o.peso_g !== undefined && o.peso_g !== ''
+  ? Number(o.peso_g).toFixed(1) : esc(o.peso_estado || '—'));
 
 // ---------- vista de video ----------
 let vista = 'detecciones';
@@ -90,8 +95,8 @@ const FLUJO = [
   { t: 'Detecciones', d: 'Contornos sobre la máscara limpia; marca los que tocan el borde.', m: 'M2 · seg.py', vista: 'detecciones' },
   { t: 'Seguimiento', d: 'Mantiene un ID por tomate entre cuadros.', m: 'M3 · track.py' },
   { t: 'Calibración', d: 'ancho en px ÷ px/mm = mm, dentro de la zona de medición.', m: 'M4 · calib.py' },
-  { t: 'Madurez y manchas', d: 'Pendiente: módulos A3.1 y A3.2 aún no integrados.', m: 'M5', pend: true },
-  { t: 'Registro', d: 'Una fila por ID; exporta CSV.', m: 'M6 · sesion.py' },
+  { t: 'Madurez y manchas', d: 'Color (C, R) y oscuros dentro de la máscara de cada tomate.', m: 'M5 · madurez.py, manchas.py' },
+  { t: 'Registro', d: 'Una fila por ID; exporta CSV.', m: 'M6 · registro.py' },
 ];
 $('#flujo').innerHTML = FLUJO.map((p, i) => {
   const cuerpo = `<span class="mod">${esc(p.m)}</span><b>${i + 1}. ${esc(p.t)}</b><small>${esc(p.d)}</small>`;
@@ -122,6 +127,21 @@ $('#btn-calib').addEventListener('click', async () => {
   refrescar();
 });
 $('#calib-dist').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-calib').click(); });
+
+// ---------- configuración guardada: HSV y zona (Ajustes > Configuración, RF10) ----------
+for (const [boton, ruta] of [['#btn-cfg-guardar', '/api/config/guardar'], ['#btn-cfg-cargar', '/api/config/cargar']]) {
+  $(boton).addEventListener('click', async () => {
+    const r = await post(ruta);
+    $('#cfg-nota').textContent = r.mensaje || '';
+    if (r.ok && ruta.endsWith('cargar')) {
+      // Los sliders solo toman el valor del servidor la primera vez: aquí se sincronizan a mano.
+      const s = await (await fetch('/api/estado')).json();
+      hsv = { min: [...s.hsv.min], max: [...s.hsv.max] };
+      pintarSliders();
+      await refrescar();
+    }
+  });
+}
 
 // ---------- temas de color (Ajustes > Temas) ----------
 const TEMAS = [
@@ -206,7 +226,8 @@ function render(s) {
     ? '⚠ Últimos resultados — anteriores a la interrupción de la fuente'
     : (s.observaciones.length ? `Observaciones actuales: ${s.observaciones.length} objeto(s) en el cuadro` : 'Sin observaciones');
   $('#t-actual').innerHTML = s.observaciones.map((o) =>
-    `<tr class="${o.valida ? '' : 'aviso'}"><td>${o.id ?? '—'}</td><td>${o.ancho_px}</td><td>${mm(o.ancho_mm)}</td>` +
+    `<tr class="${o.valida ? '' : 'aviso'}"><td>${o.id ?? '—'}</td><td>${o.valida ? esc(o.tipo) : '—'}</td>` +
+    `<td>${o.ancho_px}</td><td>${mm(o.ancho_mm)}</td><td>${peso(o)}</td>` +
     `<td>${esc(o.calibre)}</td><td>${esc(o.madurez)}</td><td>${esc(o.manchas)}</td><td>${esc(o.validez)}</td></tr>`).join('');
   const conMedida = s.observaciones.find((o) => o.ancho_mm !== null);
   $('#estado-calibre').textContent = conMedida ? `Calibre: ${conMedida.estado_calibre}` : (s.calibracion ? `Calibración: ${s.calibracion}` : '');
@@ -214,7 +235,8 @@ function render(s) {
   const prov = s.registro.filter((r) => r.estado_registro === 'Provisional').length;
   $('#titulo-registro').textContent = `${s.registro.length} registro(s) — ${prov} provisional(es). Una fila por tomate (por ID) de cada archivo, no por cuadro.`;
   $('#t-registro').innerHTML = s.registro.map((r) =>
-    `<tr><td>${esc(r.fuente)}</td><td>${r.id}</td><td>${r.cuadro}</td><td>${mm(r.ancho_mm)}</td><td>${esc(r.calibre)}</td></tr>`).join('');
+    `<tr><td>${esc(r.fuente)}</td><td>${r.id}</td><td>${esc(r.tipo)}</td><td>${r.cuadro}</td><td>${mm(r.ancho_mm)}</td>` +
+    `<td>${mm(r.peso_g)}</td><td>${esc(r.calibre)}</td><td>${esc(r.madurez)}</td><td>${esc(r.manchas)}</td></tr>`).join('');
 
   $('#tab-incid').textContent = `Incidencias${s.incidencias.length ? ` (${s.incidencias.length})` : ''}`;
   $('#lista-incid').innerHTML = s.incidencias.length

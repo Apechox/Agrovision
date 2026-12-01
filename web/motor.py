@@ -40,6 +40,7 @@ EN_ESPERA, EN_PROCESO, TERMINADO, INTERRUMPIDO, DETENIDO, ERROR = (
 
 ROI_MIN = 20  # lado mínimo de la zona de medición, en px
 DISTANCIA_DEFECTO_CM = 90          # distancia cámara-superficie por defecto, en cm
+CONFIG_INTERFAZ = CONFIG_CALIB.parent / "interfaz.json"  # umbrales HSV y zona guardados (RF10)
 DISTANCIA_MIN_CM, DISTANCIA_MAX_CM = 10, 500
 # Umbrales HSV por defecto de ClassicSegmenter y tope de cada canal (H 0-179, S y V 0-255).
 HSV_DEFECTO = ((0, 70, 50), (179, 255, 255))
@@ -258,6 +259,63 @@ class Motor:
             self.calibracion = PipelineInspeccion().estado_calibracion
             return True, (f"Distancia guardada: {cm:g} cm. Calibración pendiente de verificación: "
                           "la escala px/mm no se recalcula sola.")
+
+    # ------------------------------------- configuración guardada (RF10)
+    def guardar_config(self):
+        """Guarda los umbrales HSV y la zona de medición en config/interfaz.json.
+
+        No toca config/calib.json: la escala y la distancia de la cámara las gestiona el
+        equipo de calibración (A2.5), y cambiarlas desde aquí dejaría la calibración sin validar.
+        """
+        with self.lock:
+            dim = self._dim_cuadro()
+            datos = {
+                "version": 1,
+                "guardado": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "hsv": {"min": list(self.hsv[0]), "max": list(self.hsv[1])},
+                "zona": list(self.roi) if self.roi is not None else None,
+                "resolucion_zona": list(dim) if (dim and self.roi is not None) else None,
+            }
+            try:
+                CONFIG_INTERFAZ.parent.mkdir(parents=True, exist_ok=True)
+                tmp = Path(str(CONFIG_INTERFAZ) + ".tmp")
+                tmp.write_text(json.dumps(datos, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
+                tmp.replace(CONFIG_INTERFAZ)  # se reemplaza completo: nunca queda un archivo a medias
+            except OSError as exc:
+                return False, f"No se pudo guardar la configuración: {exc}"
+            return True, f"Configuración guardada en {CONFIG_INTERFAZ.name} ({datos['guardado']})"
+
+    def cargar_config(self):
+        """Carga los umbrales HSV y la zona guardados. Si la zona se guardó con otra resolución
+        que la del cuadro actual, se avisa: puede no corresponder a esta grabación (RF10)."""
+        with self.lock:
+            if self._ocupado():
+                return False, "Termina la sesión antes de cargar la configuración"
+        try:
+            datos = json.loads(CONFIG_INTERFAZ.read_text(encoding="utf-8"))
+            minimo, maximo = datos["hsv"]["min"], datos["hsv"]["max"]
+        except FileNotFoundError:
+            return False, "Todavía no hay una configuración guardada"
+        except (OSError, ValueError, KeyError, TypeError):
+            return False, "El archivo de configuración está dañado o incompleto; guarda uno nuevo"
+        ok, msg = self.fijar_hsv(minimo, maximo)
+        if not ok:
+            return False, f"Configuración no cargada: {msg}"
+        zona = datos.get("zona")
+        if zona is None:
+            self.restablecer_roi()
+        else:
+            ok, msg = self.fijar_roi(*zona)
+            if not ok:
+                return False, f"Umbrales cargados, pero la zona no se pudo aplicar: {msg}"
+        aviso = ""
+        with self.lock:
+            dim = self._dim_cuadro()
+            guardada = datos.get("resolucion_zona")
+            if zona is not None and dim and guardada and list(dim) != list(guardada):
+                aviso = (f" Ojo: la zona se guardó con {guardada[0]}×{guardada[1]} px y este cuadro mide "
+                         f"{dim[0]}×{dim[1]} px; revísala.")
+        return True, f"Configuración cargada (guardada el {datos.get('guardado', 'fecha desconocida')}).{aviso}"
 
     # ------------------------------------------------- zona de medición (ROI)
     def _roi_efectivo(self, ancho, alto):
@@ -572,7 +630,8 @@ class Motor:
             seg = max(ahora - self.t_inicio, 1e-6) if self.t_inicio else 1.0
             obs, reg, inc = [], [], []
             if self.ultimo:
-                obs = [{"id": o.id, "ancho_px": o.ancho_px, "ancho_mm": o.ancho_mm,
+                obs = [{"id": o.id, "tipo": o.tipo, "ancho_px": o.ancho_px, "ancho_mm": o.ancho_mm,
+                        "peso_g": o.peso_g, "peso_estado": o.peso_estado,
                         "calibre": o.calibre, "estado_calibre": o.estado_calibre,
                         "madurez": o.madurez, "manchas": o.manchas,
                         "validez": o.validez, "valida": o.valida and o.en_zona}

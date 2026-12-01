@@ -106,12 +106,18 @@ def incidencias(estado):
 
 
 def main():
+    # La consola de Windows (cp1252) no imprime todos los símbolos de los mensajes del servidor.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Casos de T3.6.2 contra un servidor iniciado")
     parser.add_argument("--puerto", type=int, default=8000)
     args = parser.parse_args()
 
     cliente = Cliente(args.puerto)
     resultados = []
+
+    # Aislamiento: otra prueba puede haber dejado umbrales HSV distintos en este servidor.
+    defecto = cliente.estado()["hsv"]
+    cliente.pedir("/api/hsv", datos=json.dumps({"min": defecto["defecto_min"], "max": defecto["defecto_max"]}).encode())
 
     def verificar(nombre, condicion, detalle=""):
         resultados.append(bool(condicion))
