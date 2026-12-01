@@ -1,9 +1,11 @@
 """
 MOTOR DE LA INTERFAZ WEB
 
-Mismo flujo que la GUI de Tkinter (`interfaz/app.py`) pero sin widgets: guarda el estado
-de la cola y el último resultado, y el servidor HTTP (`web/server.py`) los expone.
-Reutiliza `interfaz/pipeline.py` y `interfaz/sesion.py`; no duplica lógica de visión.
+Hace lo mismo que la ventana de Tkinter (`interfaz/app.py`) pero sin widgets: aquí vive el
+estado (la cola de archivos, el último resultado, los umbrales y la zona) y el servidor HTTP
+(`web/server.py`) solo lo lee y le pasa las órdenes del navegador.
+No hay lógica de visión propia: se apoya en `interfaz/pipeline.py` (para medir) y en
+`funciones/registro.py` (una fila por tomate y exportación a CSV).
 
 Cola: se pueden cargar varios archivos. Cada archivo se procesa uno tras otro con su propia
 sesión de registro (sus IDs de tracking no se mezclan con los de otro archivo) y al guardar
@@ -34,6 +36,8 @@ EXT_IMAGEN = {".png", ".jpg", ".jpeg", ".bmp"}
 EXT_VIDEO = {".mp4", ".avi", ".mov", ".mkv"}
 PERIODO_CUADRO = 1 / 25  # ritmo de reproducción, no velocidad de la cinta
 
+# Hay dos juegos de estados y conviene no confundirlos: los de abajo describen a la interfaz
+# completa (lo que se ve en la etiqueta de arriba) y los siguientes, a cada archivo de la cola.
 ESPERANDO, LISTO, PROCESANDO, RESULTADO = "ESPERANDO", "LISTO", "PROCESANDO", "RESULTADO"
 EN_ESPERA, EN_PROCESO, TERMINADO, INTERRUMPIDO, DETENIDO, ERROR = (
     "En espera", "Procesando", "Listo", "Interrumpido", "Detenido", "Error")
@@ -47,10 +51,14 @@ HSV_DEFECTO = ((0, 70, 50), (179, 255, 255))
 HSV_TOPE = (179, 255, 255)
 
 
+# Una "fuente" es una tupla (tipo, valor, nombre). Las fotos se distinguen de los videos solo
+# por la extensión del archivo, no abrimos nada para saberlo.
 def _es_imagen(fuente):
     return fuente[0] == "archivo" and fuente[1].suffix.lower() in EXT_IMAGEN
 
 
+# Una sola instancia de Motor vive mientras el servidor esté arriba. Los hilos HTTP la leen y
+# un hilo aparte procesa; por eso casi todo método toma `self.lock` antes de tocar el estado.
 class Motor:
     def __init__(self):
         self.lock = threading.RLock()
@@ -80,9 +88,13 @@ class Motor:
         self._lote = None
 
     # -------------------------------------------------------------- cola
+    # "Ocupado" = hay una sesión corriendo; incluso en pausa, porque el hilo sigue vivo esperando.
     def _ocupado(self):
         return self.hilo is not None and self.hilo.is_alive()
 
+    # El navegador manda el archivo crudo y lo guardamos en una carpeta temporal con un nombre
+    # nuestro (fuente_1, fuente_2...). Así no dependemos del nombre original, que puede traer
+    # tildes o repetirse; el nombre que ve el usuario se guarda aparte, en la fuente.
     def ruta_subida(self, nombre):
         with self.lock:
             self._n_archivo += 1
@@ -92,6 +104,8 @@ class Motor:
         if any(it["fuente"][0] == "camara" for it in self.cola):
             return False, "La cámara no admite cola: vacía la cola para usar archivos"
         self.cola.append({"fuente": fuente, "estado": EN_ESPERA, "sesion": None})
+        # Con la sesión detenida mostramos el primer cuadro, para poder ajustar la zona y los
+        # umbrales antes de iniciar. Si ya hay un análisis corriendo, no le pisamos la vista.
         if not self._ocupado():
             self._mirar(fuente)
             self.estado = LISTO
@@ -457,6 +471,8 @@ class Motor:
                 if detener.is_set():
                     break
                 with self.lock:
+                    # Siempre tomamos el primero que siga en espera, así da lo mismo si alguien
+                    # quita o reordena la cola mientras se procesa otro archivo.
                     item = next((it for it in self.cola if it["estado"] == EN_ESPERA), None)
                     if item is None or not self._vigente(detener):
                         break
@@ -541,8 +557,13 @@ class Motor:
                                               f"Cuadro {meta['frame_idx']} no evaluable: {exc}")
                     continue
                 self._aplicar(resultado, meta, sesion, detener)
+                # Dormimos solo lo que falte para llegar a unos 25 cuadros por segundo. Si el
+                # análisis tarda más que eso no esperamos nada y el video va más lento (la
+                # latencia real, RNF2, todavía no se mide). Usamos wait y no sleep para que
+                # "Detener" corte la espera al tiro.
                 detener.wait(max(0.0, PERIODO_CUADRO - (time.perf_counter() - t0)))
         finally:
+            # Pase lo que pase (fin del video, error o Detener) hay que soltar el archivo o la cámara.
             fuente.release()
             with self.lock:
                 if self._vigente(detener) and item["estado"] == EN_PROCESO:
@@ -557,6 +578,8 @@ class Motor:
                 if obs.id is None and not obs.valida:
                     sesion.incidencia("Segmentación", f"{obs.causa} (no se mide)", unica=True)
                 sesion.observar(obs, meta["frame_idx"], meta["timestamp"])
+            # Le contamos al registro quiénes siguen en cuadro. Al que lleva varios cuadros sin
+            # aparecer le confirma la fila: ahí se da por terminado el paso de ese tomate (RF7).
             sesion.confirmar_ausentes(resultado.ids_activos)
             self.ultimo = resultado
             self.frame_id += 1
@@ -628,6 +651,8 @@ class Motor:
         with self.lock:
             ahora = self._t_pausa if self.pausada else time.perf_counter()
             seg = max(ahora - self.t_inicio, 1e-6) if self.t_inicio else 1.0
+            # El navegador pregunta esto cada 300 ms (polling), así que acá solo se arman
+            # diccionarios simples con lo que ya hay en memoria; nada pesado mientras se tiene el lock.
             obs, reg, inc = [], [], []
             if self.ultimo:
                 obs = [{"id": o.id, "tipo": o.tipo, "ancho_px": o.ancho_px, "ancho_mm": o.ancho_mm,
@@ -664,6 +689,8 @@ class Motor:
                 "puede_guardar": any(s.filas for s in sesiones),
             }
 
+    # Para las gráficas solo cuentan los registros definitivos: los provisionales todavía pueden
+    # cambiar de valor (el tomate sigue a la vista), así que se informan aparte, sin graficarlos.
     def dashboard_json(self):
         with self.lock:
             sesiones = self._sesiones()

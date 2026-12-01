@@ -10,15 +10,16 @@ Rutas:
     GET  /api/estado             estado, observaciones, registro e incidencias (JSON)
     GET  /api/dashboard          conteos para las gráficas (JSON)
     GET  /api/registro.csv       CSV de toda la cola; ?formato=operador (por defecto) | tecnico
-    (cada POST /api/fuente/archivo agrega un archivo a la cola)
     GET  /api/vista.png          descarga la última vista anotada
-    POST /api/fuente/archivo     cuerpo = archivo crudo; ?nombre=video.mp4
+    POST /api/fuente/archivo     cuerpo = archivo crudo; ?nombre=video.mp4 (cada uno entra a la cola)
     POST /api/fuente/camara      ?n=0
     POST /api/fuente/muestra     usa la foto de ejemplo del dataset
     POST /api/hsv                cuerpo JSON {"min":[h,s,v],"max":[h,s,v]}
     POST /api/roi                cuerpo JSON {"x":..,"y":..,"w":..,"h":..} (zona de medición, px)
                                  o {"completa": true} para volver al cuadro completo
     POST /api/calibracion        cuerpo JSON {"distancia_cm": 90}: guarda la distancia cámara-superficie en config/calib.json
+    POST /api/config/guardar     guarda los umbrales HSV y la zona en config/interfaz.json
+    POST /api/config/cargar      los vuelve a cargar (avisa si la zona es de otra resolución)
     POST /api/cola/quitar?i=     quita el archivo i de la cola | /api/cola/vaciar vacía la cola
     POST /api/cola/mover?de=&a=  cambia el orden de análisis (solo archivos en espera)
     POST /api/iniciar | /api/pausa | /api/detener | /api/repetir
@@ -63,6 +64,9 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     # ------------------------------------------------------------ helpers
+    # Cuando una página de otro sitio le pide algo a nuestro servidor, el navegador agrega la
+    # cabecera Origin. Si viene y no es la nuestra, se rechaza. Si no viene (curl, nuestros
+    # scripts de prueba) se deja pasar: de todos modos el servidor solo escucha en 127.0.0.1.
     def _origen_valido(self):
         origen = self.headers.get("Origin")
         if not origen:
@@ -79,6 +83,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(cuerpo)
 
+    # Todas las acciones del motor devuelven (ok, mensaje). Un fallo sale como 400 para que el
+    # navegador lo muestre como aviso en rojo en vez de tratarlo como un éxito.
     def _accion(self, resultado):
         ok, msg = resultado
         self._json({"ok": ok, "mensaje": msg}, 200 if ok else 400)
@@ -115,6 +121,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(datos)
 
+    # Video MJPEG: la respuesta no termina nunca, se le van mandando JPEG uno tras otro y el
+    # navegador los pinta en una etiqueta <img>. Es simple y no necesita librerías extra.
     def _video(self, vista):
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
@@ -237,6 +245,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._accion((False, "Falta el archivo"))
         if largo > MAX_SUBIDA:
             return self._accion((False, "Archivo demasiado grande (máx. 500 MB)"))
+        # El archivo llega crudo en el cuerpo de la petición. Lo leemos de a 1 MB y lo vamos
+        # escribiendo, para no cargar en memoria un video de varios cientos de MB de una vez.
         destino = self.motor.ruta_subida(nombre)
         restante = largo
         try:
@@ -261,6 +271,7 @@ def main():
 
     Handler.motor = Motor()
     servidor = ThreadingHTTPServer(("127.0.0.1", args.puerto), Handler)
+    # Con daemon_threads, un video abierto en el navegador no impide apagar el servidor con Ctrl+C.
     servidor.daemon_threads = True
     print(f"AgroVision en http://127.0.0.1:{args.puerto}  (Ctrl+C para salir)")
     try:

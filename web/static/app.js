@@ -46,6 +46,8 @@ function aviso(texto, ok = true) {
   t.textContent = texto; t.className = 'toast' + (ok ? '' : ' error'); t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 4000);
 }
+// Casi todas las acciones del servidor responden {ok, mensaje}. El mensaje se muestra tal cual
+// como aviso: en verde si salió bien y en rojo si no, así el usuario siempre sabe qué pasó.
 async function post(url, opciones = {}) {
   try {
     const r = await fetch(url, { method: 'POST', ...opciones });
@@ -288,6 +290,8 @@ let colaHtml = '', arrastreCola = null;
   });
   lista.addEventListener('dragend', () => { arrastreCola = null; limpiar(); });
 }
+// Pide el estado completo al servidor y lo dibuja todo (render). Se llama cada 300 ms y también
+// justo después de cada acción, para que la pantalla no quede desfasada de lo que hace el motor.
 async function refrescar() {
   try { render(await (await fetch('/api/estado', { cache: 'no-store' })).json()); }
   catch (e) { $('#pill').textContent = '● Sin conexión con el servidor'; $('#pill').className = 'pill pill-aviso'; }
@@ -338,6 +342,9 @@ roiEl.addEventListener('pointerdown', (e) => {
   arrastre = { h: e.target.dataset.h || 'mover', px: e.clientX, py: e.clientY, r0: [...roi], g };
   roiEl.setPointerCapture(e.pointerId); e.preventDefault();
 });
+// Mientras se arrastra, el desplazamiento se mide siempre desde donde empezó el gesto (r0) y no
+// desde el movimiento anterior; así no se acumulan errores de redondeo. La zona se manda al
+// servidor cuando pasan 120 ms sin movimiento, no en cada pixel.
 roiEl.addEventListener('pointermove', (e) => {
   if (!arrastre) return;
   const { h, px, py, r0, g } = arrastre;
@@ -376,6 +383,9 @@ new ResizeObserver(pintarRoi).observe($('.visor'));
 $('#video').addEventListener('load', pintarRoi);
 
 // ---------- sliders HSV ----------
+// Los seis sliders (mínimo y máximo de H, S y V) se crean por código para no repetir HTML.
+// Cada cambio se manda al servidor con 120 ms de espera, así no se dispara una petición por
+// cada pixel que se mueve el slider.
 const CANALES = [['H', 179], ['S', 255], ['V', 255]];
 let hsv = { min: [0, 70, 50], max: [179, 255, 255] }, hsvIniciado = false, hsvTimer;
 const sliders = [];  // {lado, i, input, salida}
@@ -460,6 +470,8 @@ input.addEventListener('change', () => { const f = [...input.files]; input.value
 ['dragleave', 'drop'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.remove('sobre'); }));
 zona.addEventListener('drop', (e) => { const f = [...e.dataTransfer.files]; if (f.length) subir(f); });
 
+// Atajos de la sección 6.2.1 del diseño. No se activan si se está escribiendo en un campo ni
+// con Ctrl/Alt/Cmd apretado, para no pisar los atajos del propio navegador.
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
   const k = e.key.toLowerCase();
