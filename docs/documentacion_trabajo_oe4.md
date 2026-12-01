@@ -76,10 +76,11 @@ python modelo/evaluar_vs_clasico.py --data modelo/data/combined_yolo ^
     --hsv-min 0 70 40 --hsv-max 10 255 255
 
 # Probar sobre un video, con el tracker ajustado para footage de celular
-python main_test.py --video SET1-SOLO-TOMATES.mp4 --segmentador yolo ^
-    --modelo runs/segment/especies_v3/weights/best.pt ^
-    --max-distance 150 --max-disappeared 25
+# (el video es un argumento posicional, no --video; la bandera de pesos es --modelo-yolo)
+python main_test.py SET1-SOLO-TOMATES.mp4 --segmentador yolo --modelo-yolo modelo/pesos/especies_v3_best.pt --max-distance 150 --max-disappeared 25
 ```
+
+*Nota de PowerShell: en Windows, escribir el comando en una sola línea (como arriba) o continuar la línea con el acento grave `` ` ``, nunca con `^` (eso es CMD, no PowerShell).*
 
 **Importante — verificar la ruta real de los pesos:** el `print()` final de `entrenar_yolo_seg.py` puede no coincidir con la ruta real que reporta Ultralytics (`save_dir=`). En una corrida se observó que la ruta real tenía la carpeta `segment` duplicada (`runs/segment/runs/segment/<nombre>/weights/best.pt`). Confirmar siempre con `dir`/`ls` antes de apuntar `--modelo` a la ruta impresa.
 
@@ -87,13 +88,44 @@ python main_test.py --video SET1-SOLO-TOMATES.mp4 --segmentador yolo ^
 
 Se agregaron `--hsv-min`/`--hsv-max` (3 enteros cada uno, mismo formato que `main_test.py`) para que la comparación contra el clásico use el mismo rango afinado que documenta `docs/segmentacion.md`, en vez del rango amplio por defecto que generaba falsos positivos sobre fondo (baldosas, textura de madera) — confirmado visualmente extrayendo e inspeccionando cuadros de video real. Rango usado: `--hsv-min 0 70 40 --hsv-max 10 255 255`.
 
-*Nota: las tablas de métricas (detecciones, falsos positivos/negativos) de las corridas v1 y v2 de `evaluar_vs_clasico.py` están en el historial de esta conversación; pegarlas aquí (sección 6.1) una vez cerrado el entrenamiento v3, junto con la corrida final v3, para que esta sección quede con los tres resultados uno al lado del otro.*
+Las tres corridas quedaron como JSON en `modelo/pesos/` (commit `772dc2b`): `metricas_a44.json` (v1), `metricas_a44_v2.json` (v2), `metricas_a44_v3.json` (v3), más `metricas_a44_hsv_afinado.json` (rango HSV afinado aplicado sobre la misma corrida de v1/v2, ver más abajo).
 
 ## 6. Pruebas realizadas
 
-### 6.1 `evaluar_vs_clasico.py` (A4.4) — v1 y v2
+### 6.1 `evaluar_vs_clasico.py` (A4.4) — v1, v2 y v3
 
-*(Pendiente de completar con las tablas exactas ya generadas — ver nota de la sección 5. Resumen cualitativo: v2 mejoró la mayoría de las métricas frente a v1 sobre el set de test oficial de Laboro Tomato.)*
+Clasificación por especie (YOLO), sobre el set de test oficial de Laboro Tomato, IoU=0.5:
+
+| Especie | v1 — P / R | v2 — P / R | v3 — P / R |
+|---|---:|---:|---:|
+| tomate | 0.823 / 0.841 | 0.831 / 0.874 | 0.795 / 0.895 |
+| uva | 0.764 / 0.561 | 0.780 / 0.631 | 0.782 / 0.634 |
+| frutilla | 0.907 / 0.921 | 0.841 / 0.867 | 0.847 / 0.871 |
+| manzana | 0.338 / 0.306 | 0.643 / 0.726 | 0.665 / 0.701 |
+| pimentón | 0.559 / 0.481 | 0.825 / 0.664 | 0.778 / 0.730 |
+
+Detección geométrica (YOLO vs. clásico, independiente de especie):
+
+| | v1 — P / R / IoU medio | v2 — P / R / IoU medio | v3 — P / R / IoU medio |
+|---|---:|---:|---:|
+| YOLO | 0.466 / 0.428 / 0.744 | 0.686 / 0.747 / 0.756 | 0.701 / 0.735 / 0.761 |
+| Clásico (HSV) | 0.039 / 0.057 / 0.662 | 0.237 / 0.065 / 0.672 | 0.237 / 0.065 / 0.672 |
+
+**Lectura:** v2 mejora casi todas las especies frente a v1, sobre todo manzana (0.306→0.726 de recall) y pimentón; la excepción es frutilla, que baja levemente. v3 mantiene esas ganancias — no hay regresión relevante frente a v2 en las 5 especies conocidas, que era el punto pendiente del final de la sección 6.3 — y sube un poco más tomate y uva. La fila "Clásico" de v2 y v3 es idéntica porque ambas corridas de `evaluar_vs_clasico.py` se hicieron con el mismo rango HSV afinado (`--hsv-min 0 70 40 --hsv-max 10 255 255`, sección 5); la de v1 usa el rango amplio por defecto, por eso su precisión/recall clásico es aún más bajo — no es comparable 1 a 1 con v2/v3 en esa fila, sí en la fila "YOLO".
+
+**`no_reconocido` (clase 6):** no tiene fila propia en esta tabla porque `evaluar_vs_clasico.py` compara contra las clases de Laboro Tomato, que no incluyen cebolla/limón; su evaluación es solo cualitativa, sobre video real (sección 6.3).
+
+### 6.1.1 Curvas de entrenamiento (loss y métricas de validación por época)
+
+Complementan la tabla anterior mostrando la convergencia de cada entrenamiento (`results.png`/`results.csv` de Ultralytics, val interno sobre el split de Laboro Tomato):
+
+| Versión | Épocas | mAP50(B) final | mAP50(M) final | Observación |
+|---|---:|---:|---:|---|
+| v1 (desde `yolov8n-seg.pt`) | 15 | 0.805 | 0.769 | Caída inicial de loss rápida (preentrenado en COCO), curva de precisión con un pliegue en la época 6–8 antes de estabilizar. |
+| v2 (continúa desde v1, +139 recortes de fondo) | 10 | 0.860 | 0.840 | Converge más rápido al partir de v1; el pliegue de la época 2 coincide con la introducción de las imágenes de fondo sin etiqueta. |
+| v3 (continúa desde v2, +140 cuadros con clase 6 real) | 10 | 0.865 | 0.846 | Mejora marginal sobre v2 en las 5 clases conocidas, consistente con la tabla de 6.1; no mide `no_reconocido` (sin instancias en `val`, ver 6.3). |
+
+Las figuras `results1.png` (v1), `results2.png` (v2) y `results3.png` (v3), y los `results*.csv` correspondientes, quedan como evidencia en `docs/evidencia_modelo/`.
 
 ### 6.2 Por qué el reentrenamiento v2 (imágenes de fondo) no bastó
 
@@ -132,12 +164,29 @@ Sobre videos de celular (SET1/SET2, resolución y velocidad distintas al montaje
 
 **No verificado todavía:** resultado de v3 sobre el video de cebolla/limón con los mismos flags de tracker ajustados.
 
+### 6.5 Independencia de las pasadas de evaluación por video
+
+Los 140 cuadros de entrenamiento de la clase `no_reconocido` (sección 6.3) salieron de cuadros reales de estos videos:
+
+| Video | Cuadros usados en entrenamiento v3 |
+|---|---:|
+| SET1-CEBOLLAS-TOMATES | 12 |
+| SET2-CEBOLLAS-LIMONES-TOMATES | 91 |
+| SET2-CEBOLLAS-TOMATES | 27 |
+| SET2-CEBOLLAS-TOMATES-2 | 10 |
+| SET1-SOLO-TOMATES | 0 |
+| SET1-SOLO-TOMATES-2 | 0 |
+
+**Implicación:** una pasada de evaluación sobre SET1-CEBOLLAS-TOMATES o cualquier video SET2 **no es independiente** del entrenamiento de v3 — el modelo pudo ver cuadros de ese mismo video (no necesariamente el mismo cuadro exacto evaluado, pero sí el mismo contexto visual: cinta, iluminación, objetos). Las pasadas sobre SET1-SOLO-TOMATES y SET1-SOLO-TOMATES-2 sí son independientes, porque ningún cuadro suyo entró al entrenamiento.
+
+Esto es relevante para el caso descrito en el cuadro 292 de SET1-CEBOLLAS-TOMATES (una cebolla que YOLO v3 acepta como "tomate confirmado"): el cuadro 296 de ese mismo video — a 4 cuadros de distancia — sí fue parte del entrenamiento. El error no puede explicarse por falta de datos de ese contexto; es consistente con el problema de integración descrito en la sección 7, punto 4 (decisión del confirmador no aplicada antes de exportar), no con un problema de generalización del modelo.
+
 ## 7. Limitaciones conocidas
 
-1. Las tablas numéricas de A4.4 (v1, v2) no están transcritas en este documento todavía — completar antes de la entrega final (ver sección 5 y 6.1).
-2. `no_reconocido` se entrenó solo con ejemplos de cebolla y limón; no cubre todo lo que la cinta real podría presentar como "no es ninguna fruta/verdura conocida" (p. ej. empaques, manos, otros objetos).
-3. Calibración física (`scale_px_per_mm`, validación de calibre/peso con patrón físico) queda **fuera de alcance de OE4** — es trabajo de otra persona del equipo (T2.5.1), según lo acordado.
-4. Los valores por defecto del tracker (`--max-distance`/`--max-disappeared`) no se tocaron porque pertenecen al módulo de seguimiento (A2.4, responsable Victoria Fernández), calibrados para el montaje real; para video de prueba ad-hoc se documentan como flags explícitos, no como cambio de default.
+1. `no_reconocido` se entrenó solo con ejemplos de cebolla y limón; no cubre todo lo que la cinta real podría presentar como "no es ninguna fruta/verdura conocida" (p. ej. empaques, manos, otros objetos).
+2. Calibración física (`scale_px_per_mm`, validación de calibre/peso con patrón físico) queda **fuera de alcance de OE4** — es trabajo de otra persona del equipo (T2.5.1), según lo acordado.
+3. Los valores por defecto del tracker (`--max-distance`/`--max-disappeared`) no se tocaron porque pertenecen al módulo de seguimiento (A2.4, responsable Victoria Fernández), calibrados para el montaje real; para video de prueba ad-hoc se documentan como flags explícitos, no como cambio de default.
+4. **Posible error de integración, no de OE4 (para revisión de registro/exportación, H3-07):** en pasadas sobre SET1-CEBOLLAS-TOMATES se observaron filas exportadas como "Tomate" para IDs cuyo ancho (61–70 px) y madurez ("En transición") corresponden al perfil de cebolla, y al menos un caso visual (cuadro 292) de una cebolla mostrando "tomate confirmado" en pantalla. La hipótesis es que el registro/exportación usa el perfil de tomate cargado antes de o independientemente de la decisión de `ConfirmadorEspecie`, en vez de esperar su resultado o excluir los ID marcados `no_reconocido`/pendientes. `ConfirmadorEspecie` en sí funciona (ver sección 6.3); esto está fuera del alcance de OE4 y se señala para quien mantiene el registro.
 5. El commit/push de todo lo anterior (yolo_seg.py, main_test.py, confirmacion_especie.py, evaluar_vs_clasico.py, pesos entrenados, este documento) queda pendiente hasta que el equipo decida que está todo listo.
 
 ## 8. Texto propuesto para el documento de diseño
