@@ -13,6 +13,8 @@
 
 Se ajustó un modelo YOLOv8-seg preentrenado en COCO sobre el dataset Laboro Tomato para que, además de segmentar, **clasifique el tipo de fruto/verdura por instancia** (RF2). El ajuste se hizo en tres iteraciones (`especies_v1` → `especies_v2` → `especies_v3`), cada una continuando el entrenamiento desde los pesos de la anterior:
 
+**`--segmentador`: una decisión, no las dos a la vez.** `main_test.py` recibe `--segmentador clasico` (por defecto, HSV + contornos) o `--segmentador yolo` (requiere `--modelo-yolo <pesos>.pt`); son mutuamente excluyentes, se elige una al ejecutar. `YoloSegmenter` y `ClassicSegmenter` cumplen el mismo contrato (`contour`, `bbox`, `centroid`, `area_px` por instancia — ver `funciones/segmentación/seg.py`), así que el resto del pipeline (tracking, calibre, peso, madurez, manchas) corre igual con cualquiera de los dos: usa el contorno que entregó el segmentador activo, sin un segundo paso de HSV "por debajo" cuando se elige YOLO. La única diferencia es que `YoloSegmenter` agrega además `tipo_detectado` y `confianza` por instancia (clasificación de especie), que `ClassicSegmenter` no trae y que alimenta a `ConfirmadorEspecie`.
+
 - **v1:** ajuste inicial sobre las 5 clases del dataset (tomate, manzana, frutilla, uva, pimentón).
 - **v2:** se intentó enseñar a "no reconocer" objetos fuera de esas 5 clases agregando imágenes de fondo sin etiqueta (cebolla/limón). **No logró el objetivo** (ver sección 6.2): el modelo seguía asignando una de las 5 clases con confianza alta a objetos que no son ninguna de ellas.
 - **v3 (en curso):** se agregó una **6ª clase real y etiquetada**, `no_reconocido`, con instancias positivas (polígonos) generadas sobre cebolla/limón, para que el modelo tenga una salida explícita de "no es ninguna especie conocida" en vez de depender de que el modelo "no dispare".
@@ -186,33 +188,4 @@ Esto es relevante para el caso descrito en el cuadro 292 de SET1-CEBOLLAS-TOMATE
 1. `no_reconocido` se entrenó solo con ejemplos de cebolla y limón; no cubre todo lo que la cinta real podría presentar como "no es ninguna fruta/verdura conocida" (p. ej. empaques, manos, otros objetos).
 2. Calibración física (`scale_px_per_mm`, validación de calibre/peso con patrón físico) queda **fuera de alcance de OE4** — es trabajo de otra persona del equipo (T2.5.1), según lo acordado.
 3. Los valores por defecto del tracker (`--max-distance`/`--max-disappeared`) no se tocaron porque pertenecen al módulo de seguimiento (A2.4, responsable Victoria Fernández), calibrados para el montaje real; para video de prueba ad-hoc se documentan como flags explícitos, no como cambio de default.
-4. **Posible error de integración:** en pasadas sobre SET1-CEBOLLAS-TOMATES se observaron filas exportadas como "Tomate" para IDs cuyo ancho (61–70 px) y madurez ("En transición") corresponden al perfil de cebolla, y al menos un caso visual (cuadro 292) de una cebolla mostrando "tomate confirmado" en pantalla. La hipótesis es que el registro/exportación usa el perfil de tomate cargado antes de o independientemente de la decisión de `ConfirmadorEspecie`, en vez de esperar su resultado o excluir los ID marcados `no_reconocido`/pendientes. `ConfirmadorEspecie` en sí funciona (ver sección 6.3).
-5. El commit/push de todo lo anterior (yolo_seg.py, main_test.py, confirmacion_especie.py, evaluar_vs_clasico.py, pesos entrenados, este documento) queda pendiente hasta que el equipo decida que está todo listo.
-
-## 8. Texto propuesto para el documento de diseño
-
-*Es una propuesta; el porcentaje y la redacción final los confirma el equipo.*
-
-**Tabla 3.3, filas A4.3/A4.4/A4.5:** avance sugerido A4.3 ≈ 100 % (modelo ajustado y reentrenado tres veces), A4.4 ≈ 100 % (comparación corrida con HSV afinado; falta transcribir tablas finales), A4.5 ≈ 100 % (integración con confirmación por ID y estado "no identificado" funcionando sobre el pipeline).
-
-**Corrección a `docs/cambios_vs_diseno.md`, fila P2:** "El tipo sale como 'Tomate (asumido, sin modelo de tipo)'; depende de OE4" → ya no aplica: el tipo ahora lo determina `YoloSegmenter` + `ConfirmadorEspecie`, con 5 especies reconocidas más un estado explícito "No identificado" para lo que no es ninguna de ellas.
-
-## 9. Procedencia y adaptación del código (para `docs/adaptacion.md`)
-
-La fila existente de `docs/adaptacion.md` para `modelo/scripts/*.py` (A4.1/A4.3/A4.4) quedó escrita **antes** de que se pudiera descargar el dataset real y entrenar; su punto 4-5 ("no hay modelo entrenado... el ZIP real no se pudo descargar") ya no corresponde. Texto propuesto para reemplazar esos puntos:
-
-> **4. Entrenamiento real ejecutado (A4.3):** el equipo descargó el dataset Laboro Tomato y corrió `entrenar_yolo_seg.py` tres veces, encadenadas vía `--modelo-base` (`especies_v1` desde `yolov8n-seg.pt`, `especies_v2` y `especies_v3` continuando cada una desde la anterior), agregando en `especies_v3` una 6ª clase (`no_reconocido`) con instancias reales etiquetadas (cebolla/limón) para dar una salida explícita de "no es ninguna especie conocida" (ver `docs/documentacion_trabajo_oe4.md`, secciones 6.2–6.3, por qué no bastaba con imágenes de fondo sin etiqueta).
-> **5. Integración (A4.5):** `funciones/caracteristicas/confirmacion_especie.py` (`ConfirmadorEspecie`) conecta la salida de `YoloSegmenter` con el resto del pipeline: confirma una especie por ID tras una racha de cuadros con confianza suficiente, resuelve el perfil de calibración correspondiente (con aviso de `fallback` si no hay perfil propio para esa especie) o marca `no_identificado=True` cuando la especie confirmada es `no_reconocido`.
-
-## 10. Trazabilidad
-
-*Pendiente: completar con los hashes de commit una vez se haga el commit/push final (política del equipo: todo junto al final, no por partes).*
-
-| Cambio | Commit |
-|---|---|
-| `modelo/yolo_seg.py` — adaptador YOLOv8-seg | *(pendiente)* |
-| `funciones/caracteristicas/confirmacion_especie.py` — confirmación por ID + `no_identificado` | *(pendiente)* |
-| `main_test.py` — paso 4 (instanciar y conectar `ConfirmadorEspecie`) + texto "No identificado" en `annotate()` | *(pendiente)* |
-| `modelo/evaluar_vs_clasico.py` — flags `--hsv-min`/`--hsv-max` | *(pendiente)* |
-| `modelo/data/combined_yolo/data.yaml` — clase 6 `no_reconocido` + imágenes/labels | *(pendiente)* |
-| Pesos entrenados `especies_v1/v2/v3` | *(pendiente — definir si se suben al repo o se dejan fuera por tamaño, ver `.gitignore`)* |
+4. **Posible error de integración:** en pasadas sobre SET1-CEBOLLAS-TOMATES se observaron filas exportadas como "Tomate" para IDs cuyo ancho (61–70 px) y madurez ("En transición") corresponden al perfil de cebolla, y al menos un caso visual (cuadro 292) de una cebolla mostrando "tomate confirmado" en pantalla. La hipótesis es que el registro/exportación usa el perfil de tomate cargado antes de o independientemente de la decisión de `ConfirmadorEspecie`, en vez de esperar su resultado o excluir los ID marcados `no_reconocido`/pendientes.
