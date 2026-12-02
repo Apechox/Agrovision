@@ -1,7 +1,6 @@
 {
   "tipo": "tomate",
-  "version": "0.1-provisional",
-  "nota": "Todos los umbrales son PROVISIONALES: deben fijarse con el dataset propio (A1.4) y versionarse antes de evaluar con datos reservados (RNF6).",
+  "version": "1.0",
   "atributos": {
     "calibre": true,
     "peso": true,
