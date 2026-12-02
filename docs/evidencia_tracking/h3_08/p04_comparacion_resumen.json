@@ -1,0 +1,90 @@
+{
+  "clasico_kalman": {
+    "configuracion": {
+      "sha256_video": "d0a1af9995e60c81e8a82079442f554c489e9f28cd904a9f55d5a9f3a77b6338",
+      "fps": 59.994016554200044,
+      "dimensiones": [
+        640,
+        360
+      ],
+      "filtro": "Kalman",
+      "max_distance": 80,
+      "max_disappeared": 10,
+      "ambiguity_margin": 2,
+      "codigo": "3fdd8f0e2a7b73d36a41eb0606b2ec68528c39f7",
+      "opencv": "5.1.0",
+      "hsv_min": [
+        0,
+        70,
+        50
+      ],
+      "hsv_max": [
+        179,
+        255,
+        255
+      ],
+      "cuadros": 3008,
+      "ids_emitidos": 234,
+      "segundos": 59.71
+    },
+    "estados_referencia": {
+      "id_individual": 9761,
+      "contorno_extenso": 511,
+      "cambios_consecutivos": 3,
+      "id_distinto_tras_interrupcion": 12,
+      "contorno_sin_id": 4,
+      "fusion_entre_frutos": 2101,
+      "sin_contorno": 618,
+      "mascara_al_borde": 39
+    },
+    "avisos_kalman": {
+      "TRACK_TEMPORARILY_LOST": 441,
+      "TRACK_RECOVERED": 214,
+      "TRACK_LOST_TIMEOUT": 227,
+      "ASSOCIATION_AMBIGUOUS": 10
+    }
+  },
+  "yolo_v3_kalman": {
+    "configuracion": {
+      "sha256_video": "d0a1af9995e60c81e8a82079442f554c489e9f28cd904a9f55d5a9f3a77b6338",
+      "fps": 59.994016554200044,
+      "dimensiones": [
+        640,
+        360
+      ],
+      "filtro": "Kalman",
+      "max_distance": 80,
+      "max_disappeared": 10,
+      "ambiguity_margin": 2,
+      "codigo": "3fdd8f0e2a7b73d36a41eb0606b2ec68528c39f7",
+      "opencv": "5.1.0",
+      "pesos": "especies_v3_best.pt",
+      "sha256_pesos": "2a1e396a933b33b7a5762cb7644978e5c8c4fcd3201ae18588c8998de65c6c06",
+      "imgsz": 640,
+      "confianza_min": 0.25,
+      "dispositivo": "CPU",
+      "lote": 4,
+      "ultralytics": "8.4.225",
+      "torch": "2.15.0+cpu",
+      "cuadros": 3008,
+      "ids_emitidos": 122,
+      "segundos": 505.78
+    },
+    "estados_referencia": {
+      "id_individual": 10173,
+      "sin_contorno": 2071,
+      "id_distinto_tras_interrupcion": 30,
+      "contornos_superpuestos": 216,
+      "fusion_entre_frutos": 546,
+      "mascara_al_borde": 8,
+      "contorno_sin_id": 20,
+      "cambios_consecutivos": 1
+    },
+    "avisos_kalman": {
+      "TRACK_TEMPORARILY_LOST": 466,
+      "TRACK_RECOVERED": 350,
+      "TRACK_LOST_TIMEOUT": 115,
+      "ASSOCIATION_AMBIGUOUS": 171
+    }
+  }
+}

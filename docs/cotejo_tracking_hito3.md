@@ -1,5 +1,7 @@
 # H3-08 · Cotejo del seguimiento en la escena mixta
 
+La [comparación de P04 en ambos flujos](comparacion_p04_hito3.md) amplía este piloto y registra los resultados del Hito 3. Los casos de abajo corresponden a la corrida exploratoria original.
+
 Este piloto vincula los IDs de una corrida de PDI clásica con Kalman con los objetos identificados manualmente en la pasada P04. La muestra cubre siete objetos dentro de los cuadros 1–460 del video de tomates, cebollas y limones. Se procesó el clip completo. El cotejo visual del resto del clip y del flujo con YOLO queda pendiente.
 
 ## Fuentes y configuración
