@@ -1,0 +1,43 @@
+{
+  "ids": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "ids_asignados": 20,
+  "fuente": "/mnt/user-data/attachments/b4b01ff3-62f7-5dc2-bec5-c76e898c3630/572546b4-SET1-CEBOLLAS-TOMATES.mp4",
+  "tracker": "centroide",
+  "hsv_min": [
+    0,
+    70,
+    50
+  ],
+  "hsv_max": [
+    179,
+    255,
+    255
+  ],
+  "estado_final": "Cerrado por fin de video",
+  "opencv": "5.0.0",
+  "segmentador": "yolo",
+  "modelo": "modelo/pesos/especies_v3_best.pt",
+  "confianza_tomate": 0.8,
+  "sha256": "93595e437fe35c33705bed77240bc02361f9cf261e53e2a2251adce2a21a2852"
+}
