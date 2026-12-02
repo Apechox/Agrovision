@@ -1,11 +1,12 @@
 {
-    "px_per_mm": 0.98,
-    "camera_height_mm": 900,
-    "valid_zone_bbox": [
-        50,
-        50,
-        540,
-        380
-    ],
+  "px_per_mm": 0.92,
+  "camera_height_mm": 825,
+  "valid_zone_bbox": [
+    50,
+    50,
+    540,
+    380
+  ],
+  "validated": false,
     "notes": "px_per_mm medido sobre 540 mm  (video 464x832)."
 }
