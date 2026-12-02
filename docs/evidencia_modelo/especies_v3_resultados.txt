@@ -1,0 +1,23 @@
+[RECONSTRUIDO — no es el log crudo original de entrenamiento, que no se conservó.
+Reconstruido a partir de la tabla de validación final reportada en
+docs/documentacion_trabajo_oe4.md §6 (época 10/10, pesos "best.pt").
+Si se encuentra el log original, reemplazar este archivo por el real.]
+
+Modelo: YOLOv8-seg multiespecie (tomate, manzana, frutilla, uva, pimenton, no_reconocido)
+Pesos evaluados: especies_v3_best.pt
+Epoca: 10/10
+
+Validacion — conjunto "Todas": 304 imagenes, 4800 instancias
+  Box:  P=0.870  R=0.789  mAP50=0.863
+  Mask: (ver detalle por clase)
+
+Detalle por clase (Box P / Box R / Box mAP50 / Mask P / Mask R / Mask mAP50):
+  tomate   P=0.795  R=0.895
+  manzana  P=0.665  R=0.701
+  frutilla P=0.847  R=0.871
+  uva      P=0.782  R=0.634
+  pimenton P=0.778  R=0.730
+
+Nota: las cifras de mAP50-95 y el detalle Mask completo por clase estan en
+docs/documentacion_trabajo_oe4.md (tabla de validacion final v3, epoca 10/10)
+y en modelo/pesos/metricas_a44_v3.json.
