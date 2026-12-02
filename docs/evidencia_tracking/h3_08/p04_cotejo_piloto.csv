@@ -1,0 +1,17 @@
+video,pasada,flujo,id_manual,clase,cuadro_desde,cuadro_hasta,id_tracker,tipo,observacion
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T01,tomate,25,275,8,correspondencia,ID emitido sobre el primer tomate en el intervalo cotejado.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T01,tomate,276,276,,sin_id_al_borde,El tomate sigue visible junto al borde derecho sin ID sobre su región.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T02,tomate,68,320,15,correspondencia,ID emitido sobre el tomate en el intervalo cotejado.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T02,tomate,321,321,,sin_id_al_borde,El tomate sigue visible junto al borde derecho sin ID sobre su región.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T03,tomate,112,359,17,correspondencia,ID emitido sobre el tomate anaranjado en el intervalo cotejado.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T03,tomate,360,360,,sin_id_al_borde,El tomate anaranjado sigue visible al borde derecho. Kalman informa la primera ausencia del ID 17.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T04,tomate,135,360,20,correspondencia,ID emitido sobre el tomate que avanza por la parte alta de la banda.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T04,tomate,361,372,29,fusion_con_fondo,El tomate pasa a formar parte de un contorno que incluye una región de la cinta. El ID 20 queda en otra región.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T04,tomate,373,375,37,cambio_de_id,El tomate recupera un contorno separado con el ID 37. Las salidas de 29 y 37 fluctúan en los cuadros siguientes.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T04,tomate,389,389,,sin_id_al_borde,El tomate sigue visible. Kalman informa la primera ausencia del ID 37.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T05,tomate,177,433,22,correspondencia,ID emitido sobre el tomate que avanza por la parte baja de la banda.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,T05,tomate,434,434,,sin_id_al_borde,El tomate sigue visible junto al borde derecho sin ID sobre su región.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,L01,limon,180,180,23,correspondencia,El ID 23 está sobre el limón visible detrás de T04.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,L01,limon,369,369,,perdida_temporal,El limón sigue visible y comparte contorno con una zona de la cinta. Kalman informa ausencia del ID 23.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,L01,limon,374,374,23,recuperacion,El limón vuelve a tener su contorno con el ID 23.
+SET2-CEBOLLAS-LIMONES-TOMATES.mp4,P04,clasico_kalman,C01,cebolla,268,268,26,correspondencia,En el cuadro revisado el contorno del ID 26 coincide con la cebolla.
