@@ -1,46 +1,46 @@
 {
-  "px_per_mm": 0.92,
-  "camera_height_mm": 825,
-  "valid_zone_bbox": [
-    50,
-    50,
-    540,
-    380
-  ],
-  "validated": false,
-  "notes": "px_per_mm medido sobre 540 mm  (video 464x832).",
-  "montajes": {
-    "SET1": {
-      "camera_height_mm": 825,
-      "longitud_banda_mm": 930,
-      "ancho_banda_mm": 400,
-      "resolucion": [
-        640,
-        360
-      ],
-      "validated": false,
-      "notes": "Los 930 mm del plano de la banda cubren el encuadre horizontal completo de 640 px en los tres videos. El ancho transversal de 400 mm sirve de referencia independiente.",
-      "longitud_px_por_video": {
-        "SET1-CEBOLLAS-TOMATES.mp4": 640,
-        "SET1-SOLO-TOMATES.mp4": 640,
-        "SET1-SOLO-TOMATES-2.mp4": 640
-      }
-    },
-    "SET2": {
-      "camera_height_mm": 1060,
-      "longitud_banda_mm": 1220,
-      "ancho_banda_mm": 400,
-      "resolucion": [
-        640,
-        360
-      ],
-      "longitud_px_por_video": {
-        "SET2-CEBOLLAS-LIMONES-TOMATES.mp4": 623,
-        "SET2-CEBOLLAS-TOMATES.mp4": 650,
-        "SET2-CEBOLLAS-TOMATES-2.mp4": 649
-      },
-      "validated": false,
-      "notes": "Escala horizontal en el plano de la banda. En el clip con limones, los extremos se estiman en x=4 y x=627 px. En los otros clips se proyectaron esos extremos usando puntos fijos del montaje. Los 400 mm transversales son una referencia independiente."
+    "px_per_mm": 0.6678,
+    "camera_height_mm": 100,
+    "valid_zone_bbox": [
+        50,
+        50,
+        540,
+        380
+    ],
+    "validated": false,
+    "notes": "px_per_mm medido sobre 400 mm = 267.1 px (video 640x360). Falta validar con pie de metro (T2.5.1).",
+    "montajes": {
+        "SET1": {
+            "camera_height_mm": 825,
+            "longitud_banda_mm": 930,
+            "ancho_banda_mm": 400,
+            "resolucion": [
+                640,
+                360
+            ],
+            "validated": false,
+            "notes": "Los 930 mm del plano de la banda cubren el encuadre horizontal completo de 640 px en los tres videos. El ancho transversal de 400 mm sirve de referencia independiente.",
+            "longitud_px_por_video": {
+                "SET1-CEBOLLAS-TOMATES.mp4": 640,
+                "SET1-SOLO-TOMATES.mp4": 640,
+                "SET1-SOLO-TOMATES-2.mp4": 640
+            }
+        },
+        "SET2": {
+            "camera_height_mm": 1060,
+            "longitud_banda_mm": 1220,
+            "ancho_banda_mm": 400,
+            "resolucion": [
+                640,
+                360
+            ],
+            "longitud_px_por_video": {
+                "SET2-CEBOLLAS-LIMONES-TOMATES.mp4": 623,
+                "SET2-CEBOLLAS-TOMATES.mp4": 650,
+                "SET2-CEBOLLAS-TOMATES-2.mp4": 649
+            },
+            "validated": false,
+            "notes": "Escala horizontal en el plano de la banda. En el clip con limones, los extremos se estiman en x=4 y x=627 px. En los otros clips se proyectaron esos extremos usando puntos fijos del montaje. Los 400 mm transversales son una referencia independiente."
+        }
     }
-  }
 }
