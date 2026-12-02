@@ -125,11 +125,13 @@ admitidos activan calibre, peso, madurez y manchas y generan filas en el CSV.
 
 ### Montaje experimental en cinta
 
-La [grabación del montaje, las medidas y el esquema de referencia](https://github.com/TomasChac/AGROVISION/releases/tag/v1.0.0)
-corresponden a dos configuraciones. En ambas, los 400 mm de ancho corresponden a
-la banda negra móvil. Las dimensiones por toma están en `MEDIDAS.txt`. Para
-reproducir los comandos anteriores con una escena mixta, descarga
-`SET1-CEBOLLAS-TOMATES.mp4` y úsalo como entrada en ambos. Revisa la escala
+Los seis videos del [montaje original](https://github.com/TomasChac/AGROVISION/releases/tag/v1.0.0)
+están en `dataset/videos/`. La [referencia manual de las seis pasadas](Anotaciones/README.md)
+vincula cada archivo con sus ejemplares anotados y con los cotejos de seguimiento.
+En los dos montajes, los 400 mm de ancho corresponden a la banda negra móvil.
+Las dimensiones por toma están en `MEDIDAS.txt` del release. Para reproducir
+los comandos anteriores con una escena mixta, usa
+`dataset/videos/SET1-CEBOLLAS-TOMATES.mp4` como entrada en ambos. Revisa la escala
 px/mm de la toma antes de interpretar dimensiones físicas o estimaciones de peso.
 
 ## Configuración y resultados
