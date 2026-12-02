@@ -14,5 +14,5 @@ scipy>=1.17,<2   # funciones/tracking/association.py (asignación óptima de IDs
 # pillow
 # matplotlib
 
-# --- Opcional: modelo de especie YOLO por línea de comandos (carpeta modelo/) ---
-# ultralytics
+# Modelo de segmentación por instancia de la web y del flujo YOLO de consola.
+ultralytics

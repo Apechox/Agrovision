@@ -5,7 +5,7 @@ from unittest.mock import patch
 from funciones.caracteristicas.calib import Calibrator
 from funciones.caracteristicas.confirmacion_especie import ConfirmadorEspecie
 from funciones.caracteristicas.perfiles import Perfil
-from main_test import Evaluadores, evaluar_tomates_en_zona
+from funciones.inspeccion import Evaluadores, evaluar_tomates_en_zona
 
 
 class IntegracionTomateTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class IntegracionTomateTests(unittest.TestCase):
                 producto = dict(tomate, id=1, centroid=(100, 100))
                 objetos = [dict(otro, id=2, centroid=(110, 100)), producto,
                            dict(tomate, id=3, centroid=(0, 0))]
-                with patch("main_test.evaluate_instances", return_value=["medido"]) as medir:
+                with patch("funciones.inspeccion.evaluate_instances", return_value=["medido"]) as medir:
                     for _ in range(4):
                         _, resultados = evaluar_tomates_en_zona(None, objetos, ev, confirmador)
                         self.assertEqual(resultados, {})

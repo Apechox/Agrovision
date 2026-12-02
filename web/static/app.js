@@ -5,20 +5,15 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g,
 
 // ---------- contenido didáctico ----------
 const EXPLICA_VISTA = {
-  detecciones: 'Resultado final del cuadro: contorno de cada tomate, su ID de seguimiento y el ancho en mm. ' +
-    'Verde = válido y medido dentro de la zona azul; naranja = cortado por el borde o fuera de la zona.',
-  mascara: 'Etapa 2a (seg.py): se convierte la imagen a HSV y se deja en blanco lo que cae dentro del rango de color ' +
-    'del tomate (cv2.inRange). Es una máscara cruda: puede traer ruido y huecos.',
-  limpia: 'Etapa 2b (seg.py): apertura morfológica (borra puntitos blancos) y cierre (rellena huecos, como reflejos). ' +
-    'De esta máscara salen los contornos.',
+  detecciones: 'Contorno e ID por objeto. La etiqueta muestra si sigue pendiente, si se confirmó como tomate o si es de no interés.',
+  mascara: 'La vista combina las máscaras de las instancias detectadas por YOLO. Los atributos se calculan sobre la máscara individual de cada tomate admitido.',
 };
 const ETAPAS = [
   { n: 1, t: 'Adquisición', a: 'acq.py', ok: true, vista: 'detecciones',
     d: 'Lee la cámara o el archivo cuadro a cuadro, con índice y marca de tiempo. Si el video termina o la señal se pierde, ' +
        'suspende las observaciones en vez de seguir midiendo (RF1, RF11).' },
-  { n: 2, t: 'Segmentación', a: 'seg.py', ok: true, vista: 'mascara',
-    d: 'Convierte a HSV, umbraliza por color, limpia con morfología y extrae un contorno por tomate. ' +
-       'Marca como inválido el que toca el borde de la imagen (RF2).' },
+  { n: 2, t: 'Segmentación por instancia', a: 'yolo_seg.py', ok: true, vista: 'mascara',
+    d: 'YOLO propone una especie y una máscara por objeto. El contorno permite obtener su ancho en píxeles.' },
   { n: 3, t: 'Seguimiento', a: 'track.py', ok: true, vista: 'detecciones',
     d: 'Asocia cada tomate con el del cuadro anterior por distancia entre centroides y le mantiene el mismo ID (RF9).' },
   { n: 4, t: 'Calibración', a: 'calib.py', ok: true, vista: 'detecciones',
@@ -92,10 +87,9 @@ document.querySelectorAll('.etapa').forEach((b) => {
 // ---------- esquema del flujo (modo didáctico) ----------
 const FLUJO = [
   { t: 'Video', d: 'Cuadro de la cámara o del archivo (BGR).', m: 'M1 · acq.py', vista: 'detecciones' },
-  { t: 'Máscara HSV', d: 'Pasa a HSV y deja en blanco el rango de color del tomate (inRange).', m: 'M2 · seg.py', vista: 'mascara' },
-  { t: 'Máscara limpia', d: 'Apertura quita el ruido; cierre rellena huecos.', m: 'M2 · seg.py', vista: 'limpia' },
-  { t: 'Detecciones', d: 'Contornos sobre la máscara limpia; marca los que tocan el borde.', m: 'M2 · seg.py', vista: 'detecciones' },
-  { t: 'Seguimiento', d: 'Mantiene un ID por tomate entre cuadros.', m: 'M3 · track.py' },
+  { t: 'Máscara YOLO', d: 'Una máscara, especie y confianza por detección.', m: 'M2 · yolo_seg.py', vista: 'mascara' },
+  { t: 'Seguimiento', d: 'Asocia los objetos entre cuadros por sus centroides.', m: 'M3 · track.py' },
+  { t: 'Confirmación', d: 'Solo los tomates confirmados dentro de la zona pasan a medición.', m: 'confirmacion_especie.py' },
   { t: 'Calibración', d: 'ancho en px ÷ px/mm = mm, dentro de la zona de medición.', m: 'M4 · calib.py' },
   { t: 'Madurez y manchas', d: 'Color (C, R) y oscuros dentro de la máscara de cada tomate.', m: 'M5 · madurez.py, manchas.py' },
   { t: 'Registro', d: 'Una fila por ID; exporta CSV.', m: 'M6 · registro.py' },
@@ -106,8 +100,7 @@ $('#flujo').innerHTML = FLUJO.map((p, i) => {
     ? `<button class="paso" data-vista-flujo="${p.vista}">${cuerpo}</button>`
     : `<div class="paso${p.pend ? ' pend' : ''}">${cuerpo}</div>`}</li>`;
 }).join('');
-$('#flujo-nota').textContent = 'Ojo: la máscara HSV no se usa para detectar; solo alimenta a la máscara limpia. ' +
-  'Los contornos (las detecciones) salen de la máscara limpia.';
+$('#flujo-nota').textContent = 'Video y cámara: 5 cuadros consecutivos con confianza de tomate ≥ 0,60. Foto: una detección ≥ 0,80.';
 document.querySelectorAll('[data-vista-flujo]').forEach((b) =>
   b.addEventListener('click', () => elegirVista(b.dataset.vistaFlujo)));
 
@@ -130,18 +123,12 @@ $('#btn-calib').addEventListener('click', async () => {
 });
 $('#calib-dist').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-calib').click(); });
 
-// ---------- configuración guardada: HSV y zona (Ajustes > Configuración, RF10) ----------
+// ---------- configuración guardada: zona (Ajustes > Configuración, RF10) ----------
 for (const [boton, ruta] of [['#btn-cfg-guardar', '/api/config/guardar'], ['#btn-cfg-cargar', '/api/config/cargar']]) {
   $(boton).addEventListener('click', async () => {
     const r = await post(ruta);
     $('#cfg-nota').textContent = r.mensaje || '';
-    if (r.ok && ruta.endsWith('cargar')) {
-      // Los sliders solo toman el valor del servidor la primera vez: aquí se sincronizan a mano.
-      const s = await (await fetch('/api/estado')).json();
-      hsv = { min: [...s.hsv.min], max: [...s.hsv.max] };
-      pintarSliders();
-      await refrescar();
-    }
+    if (r.ok) await refrescar();
   });
 }
 
@@ -195,11 +182,6 @@ function render(s) {
   const firma = JSON.stringify(s);
   if (firma === ultimo) return;
   ultimo = firma;
-  defectoHsv = { min: s.hsv.defecto_min, max: s.hsv.defecto_max };
-  if (!hsvIniciado) {  // solo la primera vez: después mandan los sliders, no el servidor
-    hsvIniciado = true; hsv = { min: [...s.hsv.min], max: [...s.hsv.max] }; pintarSliders();
-  }
-
   const [txt, clase] = s.interrumpida ? ['Fuente interrumpida', 'pill-aviso']
     : s.pausada ? ['En pausa', 'pill-aviso'] : (ESTADOS[s.estado] || ESTADOS.ESPERANDO);
   const pill = $('#pill'); pill.textContent = '● ' + txt; pill.className = 'pill ' + clase;
@@ -228,10 +210,10 @@ function render(s) {
     ? '⚠ Últimos resultados — anteriores a la interrupción de la fuente'
     : (s.observaciones.length ? `Observaciones actuales: ${s.observaciones.length} objeto(s) en el cuadro` : 'Sin observaciones');
   $('#t-actual').innerHTML = s.observaciones.map((o) =>
-    `<tr class="${o.valida ? '' : 'aviso'}"><td>${o.id ?? '—'}</td><td>${o.valida ? esc(o.tipo) : '—'}</td>` +
-    `<td>${o.ancho_px}</td><td>${mm(o.ancho_mm)}</td><td>${peso(o)}</td>` +
-    `<td>${esc(o.calibre)}</td><td>${esc(o.madurez)}</td><td>${esc(o.manchas)}</td><td>${esc(o.validez)}</td></tr>`).join('');
-  const conMedida = s.observaciones.find((o) => o.ancho_mm !== null);
+    `<tr class="${o.valida ? '' : 'aviso'}"><td>${o.id ?? '—'}</td><td>${esc(o.tipo || '—')}</td>` +
+    `<td>${o.ancho_px ?? '—'}</td><td>${mm(o.ancho_mm)}</td><td>${peso(o)}</td>` +
+    `<td>${esc(o.calibre || '—')}</td><td>${esc(o.madurez || '—')}</td><td>${esc(o.manchas || '—')}</td><td>${esc(o.validez)}</td></tr>`).join('');
+  const conMedida = s.observaciones.find((o) => o.ancho_mm != null);
   $('#estado-calibre').textContent = conMedida ? `Calibre: ${conMedida.estado_calibre}` : (s.calibracion ? `Calibración: ${s.calibracion}` : '');
 
   const prov = s.registro.filter((r) => r.estado_registro === 'Provisional').length;
@@ -310,7 +292,7 @@ const acotar = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function recibirRoi(r) {
   cuadro = r.cuadro;
-  // el servidor entrega la zona vigente (por defecto, el cuadro completo); no pisar lo que el usuario mueve
+  // el servidor entrega la zona vigente (por defecto, la zona calibrada); no pisar lo que el usuario mueve
   if (!arrastre && Date.now() > roiIgnorarHasta) roi = r.valor ? [...r.valor] : null;
   pintarRoi();
 }
@@ -381,45 +363,6 @@ $('#btn-roi-reset').addEventListener('click', async () => {
 });
 new ResizeObserver(pintarRoi).observe($('.visor'));
 $('#video').addEventListener('load', pintarRoi);
-
-// ---------- sliders HSV ----------
-// Los seis sliders (mínimo y máximo de H, S y V) se crean por código para no repetir HTML.
-// Cada cambio se manda al servidor con 120 ms de espera, así no se dispara una petición por
-// cada pixel que se mueve el slider.
-const CANALES = [['H', 179], ['S', 255], ['V', 255]];
-let hsv = { min: [0, 70, 50], max: [179, 255, 255] }, hsvIniciado = false, hsvTimer;
-const sliders = [];  // {lado, i, input, salida}
-CANALES.forEach(([nombre, tope], i) => ['min', 'max'].forEach((lado) => {
-  const fila = document.createElement('label'); fila.className = 'slider';
-  const etiqueta = document.createElement('span'); etiqueta.textContent = `${nombre} ${lado === 'min' ? 'mín' : 'máx'}`;
-  const input = document.createElement('input'); Object.assign(input, { type: 'range', min: 0, max: tope, step: 1 });
-  const salida = document.createElement('output');
-  input.setAttribute('aria-label', etiqueta.textContent);
-  input.addEventListener('input', () => {
-    hsv[lado][i] = Number(input.value);
-    if (hsv.min[i] > hsv.max[i]) { hsv[lado === 'min' ? 'max' : 'min'][i] = hsv[lado][i]; }  // mantiene mín ≤ máx
-    pintarSliders();
-    clearTimeout(hsvTimer); hsvTimer = setTimeout(enviarHsv, 120);
-  });
-  fila.append(etiqueta, input, salida); $('#sliders').append(fila);
-  sliders.push({ lado, i, input, salida });
-}));
-function pintarSliders() {
-  sliders.forEach((s) => { s.input.value = hsv[s.lado][s.i]; s.salida.textContent = hsv[s.lado][s.i]; });
-}
-async function enviarHsv() {
-  try {
-    const r = await fetch('/api/hsv', { method: 'POST', body: JSON.stringify(hsv) });
-    const j = await r.json();
-    $('#hsv-nota').textContent = j.mensaje;
-    if (!j.ok) aviso(j.mensaje, false);
-  } catch (e) { aviso('No se pudo contactar al servidor local.', false); }
-}
-$('#btn-hsv-reset').addEventListener('click', () => {
-  hsv = { min: [...defectoHsv.min], max: [...defectoHsv.max] }; pintarSliders(); enviarHsv();
-});
-let defectoHsv = { min: [0, 70, 50], max: [179, 255, 255] };
-pintarSliders();
 
 // ---------- acciones ----------
 async function subir(archivos) {

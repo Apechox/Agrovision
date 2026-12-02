@@ -38,10 +38,11 @@ source .venv/bin/activate
 Con el entorno activado, ejecuta el mismo comando en Windows o Linux:
 
 ```bash
-python -m pip install -r requirements-tracking.txt
+python -m pip install -r requirements.txt
 ```
 
-El archivo fija las versiones de OpenCV, NumPy y SciPy usadas por el procesamiento.
+Incluye Ultralytics y las dependencias de procesamiento. La web utiliza los pesos
+versionados en `modelo/pesos/especies_v3_best.pt`.
 El servidor web utiliza la biblioteca estándar de Python.
 
 Para salir del entorno virtual, ejecuta `deactivate`.
@@ -74,9 +75,10 @@ Para apagar el servidor, presiona `Ctrl+C` en la terminal.
    usar el selector de archivos.
 2. Presiona **Iniciar** para procesar la fuente. Si cargas varios archivos,
    revisa su orden en la cola.
-3. Alterna entre **Detecciones**, **Máscara HSV** y **Máscara limpia** para
-   inspeccionar las etapas. Puedes ajustar los límites HSV y la zona de medición.
-4. Consulta las observaciones actuales, los registros y las incidencias.
+3. Activa **Modo didáctico** para alternar entre **Detecciones** y **Máscara YOLO**.
+   La zona inicial viene de la calibración. Puedes ajustarla en el visor.
+4. Consulta el estado de cada ID en **Actuales**. Solo un tomate confirmado con máscara
+   válida y centro dentro de la zona activa las medidas y el registro.
 5. Abre **Dashboard** para consultar las estadísticas de la sesión o cargar un
    CSV anterior.
 6. Usa **Guardar** para descargar los resultados disponibles de la sesión.

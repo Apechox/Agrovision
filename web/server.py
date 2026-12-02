@@ -6,7 +6,7 @@ SERVIDOR HTTP LOCAL DE AGROVISION (solo librería estándar, sin dependencias nu
 
 Rutas:
     GET  /                       página (web/static/index.html)
-    GET  /video?vista=...        video MJPEG: detecciones | mascara | limpia
+    GET  /video?vista=...        video MJPEG: detecciones | mascara
     GET  /api/estado             estado, observaciones, registro e incidencias (JSON)
     GET  /api/dashboard          conteos para las gráficas (JSON)
     GET  /api/registro.csv       CSV de toda la cola; ?formato=operador (por defecto) | tecnico
@@ -14,12 +14,11 @@ Rutas:
     POST /api/fuente/archivo     cuerpo = archivo crudo; ?nombre=video.mp4 (cada uno entra a la cola)
     POST /api/fuente/camara      ?n=0
     POST /api/fuente/muestra     usa la foto de ejemplo del dataset
-    POST /api/hsv                cuerpo JSON {"min":[h,s,v],"max":[h,s,v]}
     POST /api/roi                cuerpo JSON {"x":..,"y":..,"w":..,"h":..} (zona de medición, px)
                                  o {"completa": true} para volver al cuadro completo
     POST /api/calibracion        cuerpo JSON {"distancia_cm": 90}: guarda la distancia cámara-superficie en config/calib.json
-    POST /api/config/guardar     guarda los umbrales HSV y la zona en config/interfaz.json
-    POST /api/config/cargar      los vuelve a cargar (avisa si la zona es de otra resolución)
+    POST /api/config/guardar     guarda la zona en config/interfaz.json
+    POST /api/config/cargar      la vuelve a cargar (avisa si la zona es de otra resolución)
     POST /api/cola/quitar?i=     quita el archivo i de la cola | /api/cola/vaciar vacía la cola
     POST /api/cola/mover?de=&a=  cambia el orden de análisis (solo archivos en espera)
     POST /api/iniciar | /api/pausa | /api/detener | /api/repetir
@@ -195,13 +194,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._accion((False, "Número de cámara inválido"))
         if url.path == "/api/fuente/archivo":
             return self._subida(consulta.get("nombre", [""])[0])
-        if url.path == "/api/hsv":
-            try:
-                largo = min(int(self.headers.get("Content-Length", "0")), 4096)
-                datos = json.loads(self.rfile.read(largo) or b"{}")
-                return self._accion(m.fijar_hsv(datos["min"], datos["max"]))
-            except (ValueError, KeyError, TypeError):
-                return self._accion((False, "Cuerpo inválido: se espera {min:[h,s,v], max:[h,s,v]}"))
         if url.path == "/api/roi":
             try:
                 largo = min(int(self.headers.get("Content-Length", "0")), 4096)

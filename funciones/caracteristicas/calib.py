@@ -15,9 +15,14 @@ class Calibrator:
         self.scale_px_per_mm = 8.5  # Valor por defecto
         self.valid_roi = [50, 50, 540, 380]  # [x, y, ancho, alto]
 
+        self.validated = False
+        self.camera_height_mm = 900
+
         if os.path.exists(config_path):
             with open(config_path, "r", encoding="utf-8") as f:
                 config = json.load(f)
+                self.validated = bool(config.get("validated", False))
+                self.camera_height_mm = config.get("camera_height_mm") or 900
                 self.scale_px_per_mm = config.get("px_per_mm", self.scale_px_per_mm)
                 self.valid_roi = config.get("valid_zone_bbox", self.valid_roi)
 

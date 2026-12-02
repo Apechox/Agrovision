@@ -13,8 +13,11 @@ temporal a partir de un video del dataset; no se agrega nada al repositorio.
 """
 
 import argparse
+import csv
+import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -86,10 +89,12 @@ def crear_archivos(carpeta):
     fps = entrada.get(cv2.CAP_PROP_FPS) or 25
     corto = carpeta / "corto.mp4"
     salida = cv2.VideoWriter(str(corto), cv2.VideoWriter_fourcc(*"mp4v"), fps, (ancho, alto))
-    for _ in range(60):
+    for indice in range(60):
         ok, cuadro = entrada.read()
         if not ok:
             break
+        if indice == 0:
+            cv2.imwrite(str(carpeta / "tomate.png"), cuadro)
         salida.write(cuadro)
     salida.release()
     entrada.release()
@@ -99,6 +104,11 @@ def crear_archivos(carpeta):
     (carpeta / "truncado.mp4").write_bytes(original[: int(len(original) * 0.3)])
     (carpeta / "mala.png").write_bytes(os.urandom(20_000))
     return carpeta
+
+
+def filas_medidas(datos):
+    lector = csv.DictReader(io.StringIO(datos.decode("utf-8-sig")), delimiter=";")
+    return [{k: v for k, v in fila.items() if k not in ("Hora", "Sesión", "Fuente")} for fila in lector]
 
 
 def incidencias(estado):
@@ -115,10 +125,6 @@ def main():
     cliente = Cliente(args.puerto)
     resultados = []
 
-    # Aislamiento: otra prueba puede haber dejado umbrales HSV distintos en este servidor.
-    defecto = cliente.estado()["hsv"]
-    cliente.pedir("/api/hsv", datos=json.dumps({"min": defecto["defecto_min"], "max": defecto["defecto_max"]}).encode())
-
     def verificar(nombre, condicion, detalle=""):
         resultados.append(bool(condicion))
         print(f"[{'OK   ' if condicion else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
@@ -134,10 +140,10 @@ def main():
         codigo_stop, _ = cliente.pedir("/api/detener")
         verificar("2. Pausar y detener sin sesión se rechazan", codigo_pausa == 400 and codigo_stop == 400)
 
-        cliente.pedir("/api/fuente/muestra")
+        cliente.subir(archivos / "tomate.png")
         cliente.pedir("/api/iniciar")
         e = cliente.terminar()
-        verificar("3. Foto de ejemplo termina y deja un registro",
+        verificar("3. Foto con tomate confirmado termina y deja un registro",
                   e["cola"][0]["estado"] == "Listo" and len(e["registro"]) == 1, e["mensaje"])
 
         cliente.limpiar()
@@ -147,6 +153,15 @@ def main():
         verificar("4. Video completo termina sin interrupción",
                   e["cola"][0]["estado"] == "Listo" and not e["interrumpida"] and e["cuadros"] == 60,
                   f"{e['cuadros']} cuadros")
+
+        referencia = archivos / "consola.csv"
+        subprocess.run([sys.executable, "main_test.py", str(archivos / "corto.mp4"),
+                        "--segmentador", "yolo", "--modelo-yolo", "modelo/pesos/especies_v3_best.pt",
+                        "--sin-ventanas", "--salida-csv", str(referencia)], cwd=RAIZ, check=True)
+        codigo, exportado = cliente.pedir("/api/registro.csv?formato=operador", "GET")
+        verificar("4b. La web reproduce los IDs, cuadros y medidas de YOLO por consola",
+                  codigo == 200 and referencia.is_file() and
+                  filas_medidas(exportado) == filas_medidas(referencia.read_bytes()))
 
         cliente.limpiar()
         cliente.subir(archivos / "corrupto.mp4")

@@ -16,6 +16,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import cv2
+
 RAIZ = Path(__file__).resolve().parents[2]
 CONFIG = RAIZ / "config" / "interfaz.json"
 
@@ -52,27 +54,39 @@ def main():
         codigo, r = pedir("/api/config/cargar")
         verificar("1. Cargar sin configuración guardada se rechaza con mensaje", codigo == 400, r["mensaje"])
 
-        pedir("/api/hsv", cuerpo={"min": [5, 80, 60], "max": [20, 250, 240]})
+        zona = [60, 50, 300, 200]
+        pedir("/api/roi", cuerpo=dict(zip(("x", "y", "w", "h"), zona)))
         codigo, r = pedir("/api/config/guardar")
-        guardado = json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {}
-        verificar("2. Guardar crea config/interfaz.json con los umbrales vigentes",
-                  codigo == 200 and guardado.get("hsv") == {"min": [5, 80, 60], "max": [20, 250, 240]})
+        guardado = json.loads(CONFIG.read_text(encoding="utf-8"))
+        verificar("2. Guardar conserva la zona YOLO", codigo == 200 and guardado["zona"] == zona)
 
-        pedir("/api/hsv", cuerpo={"min": [0, 70, 50], "max": [179, 255, 255]})
+        pedir("/api/roi", cuerpo={"completa": True})
+        # Configuración escrita por una versión anterior de la web.
+        guardado.update(version=1, hsv={"min": [0, 70, 50], "max": [179, 255, 255]})
+        CONFIG.write_text(json.dumps(guardado))
         codigo, r = pedir("/api/config/cargar")
-        hsv = pedir("/api/estado", "GET")[1]["hsv"]
-        verificar("3. Cargar restablece los umbrales guardados",
-                  codigo == 200 and hsv["min"] == [5, 80, 60] and hsv["max"] == [20, 250, 240], r["mensaje"])
+        verificar("3. Cargar recupera la zona de una configuración anterior",
+                  codigo == 200 and pedir("/api/estado", "GET")[1]["roi"]["personalizada"], r["mensaje"])
 
         CONFIG.write_text("{ no es json", encoding="utf-8")
         codigo, r = pedir("/api/config/cargar")
         verificar("4. Un archivo dañado se informa, sin romper el servidor", codigo == 400, r["mensaje"])
 
-        CONFIG.write_text(json.dumps({"hsv": {"min": [50, 0, 0], "max": [10, 255, 255]}}), encoding="utf-8")
+        CONFIG.write_text(json.dumps({"zona": [0, 0, -1, 2]}), encoding="utf-8")
         codigo, r = pedir("/api/config/cargar")
-        verificar("5. Umbrales inválidos (mínimo mayor que máximo) se rechazan", codigo == 400, r["mensaje"])
+        verificar("5. Una zona inválida se rechaza", codigo == 400, r["mensaje"])
+        pedir("/api/roi", cuerpo={"completa": True})
 
-        pedir("/api/fuente/muestra")
+        cap = cv2.VideoCapture(str(RAIZ / "dataset/videos/tomates_sabana_gris_1.mp4"))
+        try:
+            ok, frame = cap.read()
+            assert ok
+        finally:
+            cap.release()
+        datos = cv2.imencode(".png", frame)[1].tobytes()
+        peticion = urllib.request.Request(base + "/api/fuente/archivo?nombre=tomate.png", data=datos)
+        with urllib.request.urlopen(peticion, timeout=30) as respuesta:
+            assert respuesta.status == 200
         pedir("/api/iniciar")
         t0 = time.time()
         while time.time() - t0 < 60 and pedir("/api/estado", "GET")[1]["ocupado"]:
@@ -91,9 +105,7 @@ def main():
         pedir("/api/repetir")
         pedir("/api/cola/vaciar")
     finally:
-        # Se devuelven los umbrales por defecto al servidor: si no, otras pruebas medirían distinto.
-        defecto = pedir("/api/estado", "GET")[1]["hsv"]
-        pedir("/api/hsv", cuerpo={"min": defecto["defecto_min"], "max": defecto["defecto_max"]})
+        pedir("/api/roi", cuerpo={"completa": True})
         if respaldo is not None:
             CONFIG.write_bytes(respaldo)  # se devuelve la configuración que había antes
         else:
