@@ -224,7 +224,7 @@
     const r = calcular(filas, { archivo: est.archivo, fruto: est.fruto });
     const origen = est.origen === 'csv' ? `CSV «${est.csv.nombre}»` : 'sesión actual';
     $('#titulo-dash').textContent = `Origen: ${origen} · Registros definitivos: ${r.definitivas.length} ` +
-      `(provisionales excluidos: ${r.provisionales})` + (r.estimadas ? ' · Medidas estimadas: calibración pendiente de validar' : '');
+      `(provisionales excluidos: ${r.provisionales})`;
     $('#donas').innerHTML =
       donut('Madurez Visual', r.madurez, 'Sin datos: módulo A3.1 pendiente', ORDEN_MADUREZ) +
       donut('Calidad Visual', r.manchas, 'Sin datos: módulo A3.2 pendiente', ORDEN_CALIDAD) +

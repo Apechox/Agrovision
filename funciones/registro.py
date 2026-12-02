@@ -23,7 +23,7 @@ INCIDENCIA_AUSENTES = "madurez y manchas sin dato (no evaluables o no calculadas
 ESTADOS_SIN_CATEGORIA = ("Fuera de rango", "No evaluable", "No aplica")
  
 CAMPOS_OPERADOR = ["Sesión", "Hora", "Fuente", "ID", "Cuadro", "Tipo", "Ancho (px)", "Ancho (mm)",
-                   "Peso (g)", "Calibre", "Madurez", "Manchas"]
+                   "Peso (g)", "Calibre", "Madurez", "Manchas", "Incidencias"]
 CAMPOS_TECNICO = ["sesion", "fuente", "id", "cuadro", "instante", "tipo", "ancho_px", "ancho_mm", "peso_g",
                   "calibre", "estado_calibre", "madurez", "manchas", "estado_registro",
                   "px_per_mm", "calibracion_validada", "distancia_camara_cm", "roi_x", "roi_y", "roi_w", "roi_h",
@@ -98,6 +98,7 @@ def _fila_operador(fila):
         "Ancho (px)": fila["ancho_px"], "Ancho (mm)": _coma(fila["ancho_mm"]),
         "Peso (g)": _coma(fila.get("peso_g", "")),
         "Calibre": fila["calibre"], "Madurez": fila["madurez"], "Manchas": fila["manchas"],
+        "Incidencias": fila.get("incidencia", ""),
     }
  
  

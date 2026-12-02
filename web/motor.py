@@ -260,10 +260,10 @@ class Motor:
 
     # ------------------------------------- configuración guardada (RF10)
     def guardar_config(self):
-        """Guarda la zona de medición en config/interfaz.json.
+        """Guarda la zona de medición y la distancia cámara-superficie en config/interfaz.json.
 
-        No toca config/calib.json: la escala y la distancia de la cámara las gestiona el
-        equipo de calibración (A2.5), y cambiarlas desde aquí dejaría la calibración sin validar.
+        Guardar no toca config/calib.json. La escala px/mm no se guarda: la gestiona el equipo
+        de calibración (A2.5).
         """
         with self.lock:
             dim = self._dim_cuadro()
@@ -272,6 +272,8 @@ class Motor:
                 "guardado": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "zona": list(self.roi) if self.roi is not None else None,
                 "resolucion_zona": list(dim) if (dim and self.roi is not None) else None,
+                "distancia_cm": self.distancia_cm,
+                "montaje": self.calibrador.montaje,  # cada montaje (SET1, SET2) tiene su distancia
             }
             try:
                 CONFIG_INTERFAZ.parent.mkdir(parents=True, exist_ok=True)
@@ -283,7 +285,8 @@ class Motor:
             return True, f"Configuración guardada en {CONFIG_INTERFAZ.name} ({datos['guardado']})"
 
     def cargar_config(self):
-        """Recupera la zona. También acepta archivos de la versión clásica con una zona."""
+        """Recupera la zona y la distancia. También acepta archivos antiguos que solo traen la zona.
+        Si la distancia guardada es distinta, se aplica igual que con el botón Aplicar."""
         with self.lock:
             if self._ocupado():
                 return False, "Termina la sesión antes de cargar la configuración"
@@ -291,6 +294,9 @@ class Motor:
                 datos = json.loads(CONFIG_INTERFAZ.read_text(encoding="utf-8"))
                 zona = datos["zona"]
                 guardada = datos.get("resolucion_zona")
+                distancia = datos.get("distancia_cm")
+                if distancia is not None and not isinstance(distancia, (int, float)):
+                    raise ValueError("distancia")
                 if zona is not None and not (isinstance(zona, list) and len(zona) == 4):
                     raise ValueError("zona")
                 if guardada is not None and not (isinstance(guardada, list) and len(guardada) == 2):
@@ -299,6 +305,17 @@ class Motor:
                 return False, "Todavía no hay una configuración guardada"
             except (OSError, ValueError, KeyError, TypeError):
                 return False, "El archivo de configuración está dañado o incompleto"
+            aviso_distancia = ""
+            if distancia is not None:
+                # No se copia la distancia de un montaje a otro: son geometrías distintas.
+                if datos.get("montaje") != self.calibrador.montaje:
+                    aviso_distancia = " La distancia no se aplicó: se guardó para otro montaje."
+                else:
+                    ok, msg = self.fijar_distancia(distancia)
+                    if not ok:
+                        return False, msg
+                    if not msg.startswith("Sin cambios"):
+                        aviso_distancia = f" {msg}"
             ok, msg = self.restablecer_roi() if zona is None else self.fijar_roi(*zona)
             if not ok:
                 return False, msg
@@ -306,7 +323,7 @@ class Motor:
             aviso = ""
             if zona is not None and dim and guardada and list(dim) != guardada:
                 aviso = f" Zona guardada para {guardada[0]}×{guardada[1]} px. Revisa la resolución."
-            return True, "Configuración cargada." + aviso
+            return True, "Configuración cargada." + aviso_distancia + aviso
 
     # ------------------------------------------------- zona de medición (ROI)
     def _roi_efectivo(self, ancho, alto):
@@ -467,7 +484,6 @@ class Motor:
                     self.frame_vista = None
                     self.foto_vista = _es_imagen(item["fuente"])
                     pipeline = InspeccionYOLO(self._modelo(), self.lock_modelo, nombre, self.foto_vista, self.calibrador)
-                    sesion.incidencia("Calibración", self.calibracion, unica=True)
                     hechos = sum(1 for it in self.cola if it["estado"] != EN_ESPERA)
                     self.mensaje = f"Procesando {nombre} ({hechos} de {len(self.cola)})…"
                 if _es_imagen(item["fuente"]):
@@ -567,8 +583,10 @@ class Motor:
         with self.lock:
             if detener.is_set() or not self._vigente(detener):
                 return  # sesión descartada con Repetir: no contaminar la siguiente
-            if resultado.recortados:
-                sesion.incidencia("Segmentación", "Máscara cortada por el borde (no se mide)", unica=True)
+            # Se avisa solo cuando el tipo ya quedó confirmado y no es tomate, una vez por ID.
+            for obj, estado in zip(resultado.objetos, resultado.estados):
+                if estado["confirmado"] and not estado["perfil_activo"]:
+                    sesion.incidencia("Detección", f"ID {obj['id']} se detectó como de no interés", unica=True)
             resultado.registrar(sesion, pipeline.ev, meta["frame_idx"], meta["timestamp"])
             self.ultimo = resultado
             self.frame_id += 1

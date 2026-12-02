@@ -16,18 +16,24 @@ const ETAPAS = [
     d: 'YOLO propone una especie y una máscara por objeto. El contorno permite obtener su ancho en píxeles.' },
   { n: 3, t: 'Seguimiento', a: 'track.py', ok: true, vista: 'detecciones',
     d: 'Asocia cada tomate con el del cuadro anterior por distancia entre centroides y le mantiene el mismo ID (RF9).' },
-  { n: 4, t: 'Calibración', a: 'calib.py', ok: true, vista: 'detecciones',
-    d: 'Convierte el ancho en píxeles a mm (ancho_px / px_por_mm), solo dentro de la zona de medición. ' +
-       'La escala todavía NO está validada con pie de metro (RF4).' },
-  { n: 5, t: 'Madurez', a: 'madurez.py', ok: true, vista: 'detecciones',
+  { n: 4, t: 'Confirmación', a: 'confirmacion_especie.py', ok: true, vista: 'detecciones',
+    d: 'Decide por ID si es tomate: en video y cámara, 5 cuadros consecutivos con confianza de 0,60 o más; ' +
+       'en foto, una detección de 0,80 o más. Solo los confirmados dentro de la zona se miden.' },
+  { n: 5, t: 'Calibración', a: 'calib.py, calibre.py', ok: true, vista: 'detecciones',
+    d: 'Convierte el ancho en píxeles a mm (ancho_px / px_por_mm), corrige el efecto de la altura cuando se conoce ' +
+       '(montajes SET1 y SET2) y asigna el calibre. La escala todavía NO está validada con pie de metro (RF4).' },
+  { n: 6, t: 'Peso', a: 'peso.py', ok: true, vista: 'detecciones',
+    d: 'Estima el peso a partir del ancho en mm, con un modelo ajustado con 30 tomates pesados. ' +
+       'Sin un calibre válido o lejos del rango de ajuste no entrega valor.' },
+  { n: 7, t: 'Madurez', a: 'madurez.py', ok: true, vista: 'detecciones',
     d: 'Calcula los descriptores de color C (transición) y R (rojo maduro) dentro de la máscara del tomate, ' +
        'sin sombras ni reflejos, y la clasifica según el perfil. Si no hay píxeles suficientes: "No evaluable" (RF3).' },
-  { n: 6, t: 'Manchas', a: 'manchas.py', ok: true, vista: 'detecciones',
+  { n: 8, t: 'Manchas', a: 'manchas.py', ok: true, vista: 'detecciones',
     d: 'Detecta regiones oscuras dentro de la máscara, descarta reflejos y limpia el ruido; el porcentaje se ' +
        'calcula sobre el área evaluable (RF5).' },
-  { n: 7, t: 'Registro', a: 'registro.py', ok: true, vista: 'detecciones',
-    d: 'Guarda una sola fila por ID (la observación más cercana al centro de la zona) y exporta CSV ' +
-       'con tipo, medidas, etiquetas, estados y versiones (RF7).' },
+  { n: 9, t: 'Registro', a: 'registro.py', ok: true, vista: 'detecciones',
+    d: 'Guarda una sola fila por ID (la observación más cercana al centro de la zona) y exporta el CSV del ' +
+       'operador con tipo, medidas, etiquetas e incidencias (RF7).' },
 ];
 const ESTADOS = {
   ESPERANDO: ['Esperando fuente', 'pill-espera'], LISTO: ['Lista para iniciar', 'pill-listo'],
@@ -90,9 +96,10 @@ const FLUJO = [
   { t: 'Máscara YOLO', d: 'Una máscara, especie y confianza por detección.', m: 'M2 · yolo_seg.py', vista: 'mascara' },
   { t: 'Seguimiento', d: 'Asocia los objetos entre cuadros por sus centroides.', m: 'M3 · track.py' },
   { t: 'Confirmación', d: 'Solo los tomates confirmados dentro de la zona pasan a medición.', m: 'confirmacion_especie.py' },
-  { t: 'Calibración', d: 'ancho en px ÷ px/mm = mm, dentro de la zona de medición.', m: 'M4 · calib.py' },
+  { t: 'Calibración', d: 'ancho en px ÷ px/mm = mm, con corrección de altura si se conoce.', m: 'M4 · calib.py' },
+  { t: 'Peso', d: 'Se estima desde el ancho en mm con un modelo ajustado.', m: 'peso.py' },
   { t: 'Madurez y manchas', d: 'Color (C, R) y oscuros dentro de la máscara de cada tomate.', m: 'M5 · madurez.py, manchas.py' },
-  { t: 'Registro', d: 'Una fila por ID; exporta CSV.', m: 'M6 · registro.py' },
+  { t: 'Registro', d: 'Una fila por ID; exporta el CSV del operador.', m: 'M6 · registro.py' },
 ];
 $('#flujo').innerHTML = FLUJO.map((p, i) => {
   const cuerpo = `<span class="mod">${esc(p.m)}</span><b>${i + 1}. ${esc(p.t)}</b><small>${esc(p.d)}</small>`;
@@ -134,9 +141,9 @@ for (const [boton, ruta] of [['#btn-cfg-guardar', '/api/config/guardar'], ['#btn
 
 // ---------- temas de color (Ajustes > Temas) ----------
 const TEMAS = [
-  { id: '', nombre: 'Default', desc: 'El verde de siempre', colores: ['#2f7d32', '#1f5fa8', '#f8faf7'] },
-  { id: 'tomate', nombre: 'Tomate', desc: 'Rojos y verdes', colores: ['#c0392b', '#2e7d32', '#ee9f93'] },
-  { id: 'platano', nombre: 'Plátano', desc: 'Amarillos y marrones', colores: ['#e0b13a', '#8f6a00', '#fdf0b8'] },
+  { id: '', nombre: 'Default', colores: ['#2f7d32', '#1f5fa8', '#f8faf7'] },
+  { id: 'tomate', nombre: 'Tomate', colores: ['#c0392b', '#2e7d32', '#ee9f93'] },
+  { id: 'platano', nombre: 'Plátano', colores: ['#e0b13a', '#8f6a00', '#fdf0b8'] },
 ];
 function aplicarTema(id, guardar = true) {
   if (id) document.documentElement.dataset.tema = id; else delete document.documentElement.dataset.tema;
@@ -148,7 +155,7 @@ function aplicarTema(id, guardar = true) {
 $('#temas').innerHTML = TEMAS.map((t) =>
   `<label class="tema" data-tema="${t.id}"><input type="radio" name="tema" value="${t.id}">` +
   `<span class="muestras">${t.colores.map((c) => `<i style="background:${c}"></i>`).join('')}</span>` +
-  `<b>${esc(t.nombre)}</b><small>${esc(t.desc)}</small></label>`).join('');
+  `<b>${esc(t.nombre)}</b></label>`).join('');
 $('#temas').addEventListener('change', (e) => aplicarTema(e.target.value));
 {
   let guardado = '';
@@ -204,7 +211,8 @@ function render(s) {
   $('#btn-dash').classList.toggle('lista', completa);
   $('#btn-dash').title = completa ? 'Muestra completa: abre el dashboard' : 'Abre el dashboard (también sirve para cargar un CSV)';
 
-  $('#calib-activa').textContent = s.calibracion || '';
+  // El aviso "Estimado" no se muestra; si hay montaje (SET1/SET2) se conserva su escala.
+  $('#calib-activa').textContent = (s.calibracion || '').replace('Estimado (calibración pendiente de validar)', '').replace(/^ · /, '');
   if (s.calibracion_cfg && document.activeElement !== $('#calib-dist')) $('#calib-dist').value = s.calibracion_cfg.distancia_cm;
 
   $('#titulo-actual').textContent = s.interrumpida
@@ -214,8 +222,6 @@ function render(s) {
     `<tr class="${o.valida ? '' : 'aviso'}"><td>${o.id ?? '—'}</td><td>${esc(o.tipo || '—')}</td>` +
     `<td>${o.ancho_px ?? '—'}</td><td>${mm(o.ancho_mm)}</td><td>${peso(o)}</td>` +
     `<td>${esc(o.calibre || '—')}</td><td>${esc(o.madurez || '—')}</td><td>${esc(o.manchas || '—')}</td><td>${esc(o.validez)}</td></tr>`).join('');
-  const conMedida = s.observaciones.find((o) => o.ancho_mm != null);
-  $('#estado-calibre').textContent = conMedida ? `Calibre: ${conMedida.estado_calibre}` : (s.calibracion ? `Calibración: ${s.calibracion}` : '');
 
   const prov = s.registro.filter((r) => r.estado_registro === 'Provisional').length;
   $('#titulo-registro').textContent = `${s.registro.length} registro(s) — ${prov} provisional(es). Una fila por tomate (por ID) de cada archivo, no por cuadro.`;
@@ -381,13 +387,10 @@ const iniciar = accion('/api/iniciar'), pausar = accion('/api/pausa'), terminar 
 };
 async function guardar() {
   if ($('#btn-guardar').disabled) return;
-  if (!confirm('¿Guardar el CSV del operador, el CSV técnico y la vista anotada?')) return;
-  const descargas = [['/api/registro.csv?formato=operador', 'registro_operador.csv'], ['/api/registro.csv?formato=tecnico', 'registro_tecnico.csv'],
-    ['/api/vista.png', 'vista_anotada.png']];
-  for (const [url, nombre] of descargas) {
-    const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.append(a); a.click(); a.remove();
-    await new Promise((r) => setTimeout(r, 300));  // espacio entre descargas para que el navegador no las agrupe
-  }
+  if (!confirm('¿Exportar el CSV del operador?')) return;
+  const a = document.createElement('a');
+  a.href = '/api/registro.csv?formato=operador'; a.download = 'registro_operador.csv';
+  document.body.append(a); a.click(); a.remove();
 }
 $('#btn-iniciar').addEventListener('click', iniciar);
 $('#btn-pausa').addEventListener('click', pausar);

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AgroVision</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/style.css">
   <script>  /* aplica el tema guardado antes de pintar, para que no parpadee */
     try { var t = localStorage.getItem('agrovision.tema'); if (t) document.documentElement.dataset.tema = t; } catch (e) { /* sin almacenamiento */ }
@@ -12,7 +13,7 @@
 <body>
 <header class="barra">
   <div class="marca"><span class="logo" aria-hidden="true">🍅</span>
-    <div><h1>AgroVision</h1><p>Inspección de tomates con YOLO</p></div></div>
+    <div><h1>AgroVision</h1></div></div>
 </header>
 
 <main class="rejilla">
@@ -42,25 +43,20 @@
 
     <details class="tarjeta menu">
       <summary>Ajustes</summary>
-      <p class="explica">Modelo YOLO: especies_v3_best.pt. Confirmación de tomate en video y cámara: 5 cuadros con confianza ≥ 0,60. En foto: 1 cuadro con confianza ≥ 0,80.</p>
+      <p class="explica did">Modelo YOLO: especies_v3_best.pt. Confirmación de tomate en video y cámara: 5 cuadros con confianza ≥ 0,60. En foto: 1 cuadro con confianza ≥ 0,80.</p>
       <details class="submenu">
-        <summary>Calibración</summary>
+        <summary>Configuración</summary>
         <p id="calib-activa" class="chico"></p>
         <p class="explica">La distancia de la cámara a la superficie donde están los tomates se guarda en
-          <code>config/calib.json</code>. Si la cambias, la calibración queda <b>pendiente de verificación</b>:
-          la escala px/mm no se recalcula sola, hay que volver a medir con el patrón.</p>
+          <code>config/calib.json</code>.</p>
         <div class="fila calib-fila">
           <label class="campo">Distancia cámara-superficie [cm]
             <input id="calib-dist" type="number" min="10" max="500" step="1" value="90"></label>
           <button id="btn-calib" class="sec">Aplicar</button>
           <span id="calib-nota" class="chico"></span>
         </div>
-      </details>
-      <details class="submenu">
-        <summary>Configuración</summary>
-        <p class="explica">Guarda la zona de medición actual en <code>config/interfaz.json</code>
-          para volver a usarla en otra sesión. No modifica la calibración (<code>config/calib.json</code>).
-          Si la zona se guardó con otra resolución, se te avisa al cargarla.</p>
+        <p class="explica">Guarda la zona de medición y la distancia cámara-superficie en <code>config/interfaz.json</code>
+          para volver a usarlas en otra sesión.</p>
         <div class="fila">
           <button id="btn-cfg-guardar" class="sec">Guardar configuración</button>
           <button id="btn-cfg-cargar" class="sec">Cargar configuración</button>
@@ -69,24 +65,23 @@
       </details>
       <details class="submenu">
         <summary>Temas</summary>
-        <p class="explica">Paletas inspiradas en frutas. El tema se aplica a toda la interfaz y al dashboard, y se recuerda en este navegador.</p>
         <div class="temas" id="temas" role="radiogroup" aria-label="Tema de color"></div>
       </details>
     </details>
 
-    <div class="tarjeta did">
-      <h2>Flujo de procesamiento</h2>
+    <details class="tarjeta menu did">
+      <summary>Flujo de procesamiento</summary>
       <p class="explica">Camino de cada cuadro, de la imagen al registro. Haz clic en una etapa de la segmentación
         para ver su máscara en el video.</p>
       <ol class="flujo" id="flujo"></ol>
       <p class="explica" id="flujo-nota"></p>
-    </div>
+    </details>
 
-    <div class="tarjeta did">
-      <h2>Pipeline: ¿qué pasa con cada cuadro?</h2>
+    <details class="tarjeta menu did">
+      <summary>Pipeline: ¿qué pasa con cada cuadro?</summary>
       <ol class="etapas" id="etapas"></ol>
       <p id="etapa-detalle" class="explica">Pasa el mouse o haz clic en una etapa para ver qué hace.</p>
-    </div>
+    </details>
   </section>
 
   <!-- ============ Columna derecha: control + fuente + resultados ============ -->
@@ -96,7 +91,7 @@
         <button id="btn-iniciar" class="prim"><kbd>W</kbd> Iniciar</button>
         <button id="btn-pausa" class="sec" title="Pausa el análisis; vuelve a presionar para continuar donde quedó"><kbd>S</kbd> Pausar</button>
         <button id="btn-terminar" class="sec" title="Termina la sesión: conserva lo registrado y no se puede continuar"><kbd>Esc</kbd> Terminar</button>
-        <button id="btn-guardar" class="sec" title="Guarda el CSV del operador, el CSV técnico y la vista anotada"><kbd>E</kbd> Guardar</button>
+        <button id="btn-guardar" class="sec" title="Exporta el CSV del operador"><kbd>E</kbd> Exportar</button>
         <button id="btn-repetir" class="sec" title="Descarta los resultados y vuelve a poner toda la cola en espera"><kbd>R</kbd> Repetir</button>
       </div>
     </div>
@@ -141,7 +136,6 @@
           <thead><tr><th>ID</th><th>Tipo</th><th>Ancho px</th><th>Ancho mm</th><th>Peso g</th><th>Calibre</th>
             <th>Madurez</th><th>Manchas</th><th>Validez</th></tr></thead>
           <tbody id="t-actual"></tbody></table></div>
-        <p id="estado-calibre" class="chico"></p>
       </div>
 
       <div id="p-registro" class="panel" hidden>
@@ -190,7 +184,7 @@
 </section>
 
 <footer class="pie">
-  <span>Proyecto iniciado para el curso de TEL328</span>
+  <span>TEL328</span>
   <label class="interruptor" title="Muestra las etapas intermedias, el esquema del flujo y la explicación del pipeline">
     <input type="checkbox" id="modo-did"> <span>Modo didáctico</span>
   </label>
