@@ -1,9 +1,11 @@
 """
 MOTOR DE LA INTERFAZ WEB
 
-Mismo flujo que la GUI de Tkinter (`interfaz/app.py`) pero sin widgets: guarda el estado
-de la cola y el último resultado, y el servidor HTTP (`web/server.py`) los expone.
-Reutiliza `interfaz/pipeline.py` y `interfaz/sesion.py`; no duplica lógica de visión.
+Procesa con YOLO las fuentes que recibe del navegador. Aquí vive el
+estado (la cola de archivos, el último resultado, la zona de medición) y el servidor HTTP
+(`web/server.py`) solo lo lee y le pasa las órdenes del navegador.
+No hay lógica de visión propia: se apoya en `funciones/inspeccion.py` (para medir) y en
+`funciones/registro.py` (una fila por tomate y exportación a CSV).
 
 Cola: se pueden cargar varios archivos. Cada archivo se procesa uno tras otro con su propia
 sesión de registro (sus IDs de tracking no se mezclan con los de otro archivo) y al guardar
@@ -21,11 +23,13 @@ from collections import Counter
 from pathlib import Path
 
 import cv2
-import numpy as np
 
 from funciones.acq import SourceState, VideoSource
-from interfaz.pipeline import CONFIG_CALIB, PipelineInspeccion, leer_imagen
-from funciones.registro import SesionRegistro, exportar_sesiones
+from interfaz.pipeline import leer_imagen
+from funciones.caracteristicas.calib import Calibrator
+from modelo.yolo_seg import YoloSegmenter
+from web.inspeccion import CONFIG_CALIB, PESOS, InspeccionYOLO, observaciones_actuales
+from funciones.registro import SessionRegistry, exportar_sesiones
 
 RAIZ = Path(__file__).resolve().parent.parent
 MUESTRA = RAIZ / "dataset" / "fotos" / "summerlast.png"
@@ -34,22 +38,23 @@ EXT_IMAGEN = {".png", ".jpg", ".jpeg", ".bmp"}
 EXT_VIDEO = {".mp4", ".avi", ".mov", ".mkv"}
 PERIODO_CUADRO = 1 / 25  # ritmo de reproducción, no velocidad de la cinta
 
+# Hay dos juegos de estados y conviene no confundirlos: los de abajo describen a la interfaz
+# completa (lo que se ve en la etiqueta de arriba) y los siguientes, a cada archivo de la cola.
 ESPERANDO, LISTO, PROCESANDO, RESULTADO = "ESPERANDO", "LISTO", "PROCESANDO", "RESULTADO"
 EN_ESPERA, EN_PROCESO, TERMINADO, INTERRUMPIDO, DETENIDO, ERROR = (
     "En espera", "Procesando", "Listo", "Interrumpido", "Detenido", "Error")
 
 ROI_MIN = 20  # lado mínimo de la zona de medición, en px
-DISTANCIA_DEFECTO_CM = 90          # distancia cámara-superficie por defecto, en cm
+CONFIG_INTERFAZ = CONFIG_CALIB.parent / "interfaz.json"  # zona guardada (RF10)
 DISTANCIA_MIN_CM, DISTANCIA_MAX_CM = 10, 500
-# Umbrales HSV por defecto de ClassicSegmenter y tope de cada canal (H 0-179, S y V 0-255).
-HSV_DEFECTO = ((0, 70, 50), (179, 255, 255))
-HSV_TOPE = (179, 255, 255)
-
-
+# Una "fuente" es una tupla (tipo, valor, nombre). Las fotos se distinguen de los videos solo
+# por la extensión del archivo, no abrimos nada para saberlo.
 def _es_imagen(fuente):
     return fuente[0] == "archivo" and fuente[1].suffix.lower() in EXT_IMAGEN
 
 
+# Una sola instancia de Motor vive mientras el servidor esté arriba. Los hilos HTTP la leen y
+# un hilo aparte procesa; por eso casi todo método toma `self.lock` antes de tocar el estado.
 class Motor:
     def __init__(self):
         self.lock = threading.RLock()
@@ -68,20 +73,27 @@ class Motor:
         self._mensaje_previo = ""
         self.detener_ev = threading.Event()
         self.hilo = None
-        self.hsv = HSV_DEFECTO     # se reemplaza completo (tupla), nunca se muta
-        self.roi = None             # zona de medición (x, y, ancho, alto); None = cuadro completo
-        self.frame_vista = None     # cuadro fijo para la vista previa (imagen o 1.er cuadro de un video)
-        base = PipelineInspeccion()
-        self.calibracion = base.estado_calibracion
-        self.distancia_cm = base.distancia_camara_cm if base.distancia_camara_cm is not None else DISTANCIA_DEFECTO_CM
+        self.segmentador = None
+        self.lock_modelo = threading.Lock()
+        self.roi = None  # None usa el rectángulo original de calibración, igual que la consola.
+        calibrador = Calibrator(CONFIG_CALIB)
+        self.roi_calibrada = tuple(calibrador.valid_roi)
+        self.calibracion = "Calibrado" if calibrador.validated else "Estimado (calibración pendiente de validar)"
+        self.distancia_cm = calibrador.camera_height_mm / 10
+        self.frame_vista = None
+        self.foto_vista = False
         self._n_archivo = 0         # para nombres únicos de subida
         self._n_sesion = 0          # para ids únicos de sesión
         self._lote = None
 
     # -------------------------------------------------------------- cola
+    # "Ocupado" = hay una sesión corriendo; incluso en pausa, porque el hilo sigue vivo esperando.
     def _ocupado(self):
         return self.hilo is not None and self.hilo.is_alive()
 
+    # El navegador manda el archivo crudo y lo guardamos en una carpeta temporal con un nombre
+    # nuestro (fuente_1, fuente_2...). Así no dependemos del nombre original, que puede traer
+    # tildes o repetirse; el nombre que ve el usuario se guarda aparte, en la fuente.
     def ruta_subida(self, nombre):
         with self.lock:
             self._n_archivo += 1
@@ -91,6 +103,7 @@ class Motor:
         if any(it["fuente"][0] == "camara" for it in self.cola):
             return False, "La cámara no admite cola: vacía la cola para usar archivos"
         self.cola.append({"fuente": fuente, "estado": EN_ESPERA, "sesion": None})
+        # La vista previa tiene sus propios IDs y nunca escribe en la sesión.
         if not self._ocupado():
             self._mirar(fuente)
             self.estado = LISTO
@@ -163,7 +176,10 @@ class Motor:
 
     def _mirar(self, fuente):
         """Muestra el primer cuadro de la fuente recién agregada para poder ajustar la zona
-        y los umbrales antes de iniciar (no toca el registro)."""
+        antes de iniciar (no toca el registro)."""
+        self.foto_vista = _es_imagen(fuente)
+        self.frame_vista = self.ultimo = None
+        self.frame_id += 1
         frame = None
         try:
             if _es_imagen(fuente):
@@ -181,43 +197,15 @@ class Motor:
             self.frame_vista = frame
             self._previsualizar()
 
-    # --------------------------------------------------------- umbrales HSV
-    def _aplicar_hsv(self, pipeline):
-        minimo, maximo = self.hsv
-        inferior, superior = np.array(minimo), np.array(maximo)
-        seg = pipeline.segmentador
-        seg.hsv_lower, seg.hsv_upper = inferior, superior  # seg.py anterior: dos atributos
-        if getattr(seg, "rangos", None):  # seg.py nuevo: lista de rangos; el primero es el principal
-            seg.rangos[0] = (inferior, superior)
-
-    def fijar_hsv(self, minimo, maximo):
-        """Cambia los umbrales de segmentación. Con una vista previa cargada y sin sesión en
-        curso, solo actualiza la vista previa: el registro no cambia hasta Iniciar."""
-        try:
-            minimo, maximo = tuple(int(v) for v in minimo), tuple(int(v) for v in maximo)
-        except (TypeError, ValueError):
-            return False, "Valores HSV inválidos"
-        if len(minimo) != 3 or len(maximo) != 3 or any(
-                not 0 <= lo <= hi <= tope for lo, hi, tope in zip(minimo, maximo, HSV_TOPE)):
-            return False, "Cada límite debe cumplir 0 ≤ mínimo ≤ máximo ≤ tope del canal (H 179, S 255, V 255)"
-        with self.lock:
-            self.hsv = (minimo, maximo)
-            if self._ocupado():
-                if self.sesion:  # trazabilidad: el CSV registra la configuración vigente por fila
-                    self.sesion.incidencia(
-                        "Configuración", f"Umbrales HSV cambiados durante la sesión a {list(minimo)}-{list(maximo)}")
-                return True, "Umbrales HSV actualizados (se aplican al video en curso)"
-            if self.frame_vista is None:
-                return True, "Umbrales HSV actualizados"
-            ok, msg = self._previsualizar()
-            if not ok:
-                return False, f"No evaluable con esos umbrales: {msg}"
-            return True, "Vista previa actualizada. Presiona Iniciar para registrar con estos umbrales."
+    def _modelo(self):
+        if self.segmentador is None:
+            self.segmentador = YoloSegmenter(PESOS)
+        return self.segmentador
 
     def _previsualizar(self):
         """Reprocesa el cuadro de vista previa con la configuración actual (sin tocar el registro)."""
         try:
-            pipeline = PipelineInspeccion()
+            pipeline = InspeccionYOLO(self._modelo(), self.lock_modelo, "Vista previa", self.foto_vista)
             self._configurar(pipeline, self.frame_vista)
             self.ultimo = pipeline.procesar(self.frame_vista)
             self.frame_id += 1
@@ -255,30 +243,80 @@ class Motor:
             except (OSError, ValueError) as exc:
                 return False, f"No se pudo guardar config/calib.json: {exc}"
             self.distancia_cm = cm
-            self.calibracion = PipelineInspeccion().estado_calibracion
+            self.calibracion = "Estimado (calibración pendiente de validar)"
             return True, (f"Distancia guardada: {cm:g} cm. Calibración pendiente de verificación: "
                           "la escala px/mm no se recalcula sola.")
 
+    # ------------------------------------- configuración guardada (RF10)
+    def guardar_config(self):
+        """Guarda la zona de medición en config/interfaz.json.
+
+        No toca config/calib.json: la escala y la distancia de la cámara las gestiona el
+        equipo de calibración (A2.5), y cambiarlas desde aquí dejaría la calibración sin validar.
+        """
+        with self.lock:
+            dim = self._dim_cuadro()
+            datos = {
+                "version": 2,
+                "guardado": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "zona": list(self.roi) if self.roi is not None else None,
+                "resolucion_zona": list(dim) if (dim and self.roi is not None) else None,
+            }
+            try:
+                CONFIG_INTERFAZ.parent.mkdir(parents=True, exist_ok=True)
+                tmp = Path(str(CONFIG_INTERFAZ) + ".tmp")
+                tmp.write_text(json.dumps(datos, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
+                tmp.replace(CONFIG_INTERFAZ)  # se reemplaza completo: nunca queda un archivo a medias
+            except OSError as exc:
+                return False, f"No se pudo guardar la configuración: {exc}"
+            return True, f"Configuración guardada en {CONFIG_INTERFAZ.name} ({datos['guardado']})"
+
+    def cargar_config(self):
+        """Recupera la zona. También acepta archivos de la versión clásica con una zona."""
+        with self.lock:
+            if self._ocupado():
+                return False, "Termina la sesión antes de cargar la configuración"
+            try:
+                datos = json.loads(CONFIG_INTERFAZ.read_text(encoding="utf-8"))
+                zona = datos["zona"]
+                guardada = datos.get("resolucion_zona")
+                if zona is not None and not (isinstance(zona, list) and len(zona) == 4):
+                    raise ValueError("zona")
+                if guardada is not None and not (isinstance(guardada, list) and len(guardada) == 2):
+                    raise ValueError("resolución")
+            except FileNotFoundError:
+                return False, "Todavía no hay una configuración guardada"
+            except (OSError, ValueError, KeyError, TypeError):
+                return False, "El archivo de configuración está dañado o incompleto"
+            ok, msg = self.restablecer_roi() if zona is None else self.fijar_roi(*zona)
+            if not ok:
+                return False, msg
+            dim = self._dim_cuadro()
+            aviso = ""
+            if zona is not None and dim and guardada and list(dim) != guardada:
+                aviso = f" Zona guardada para {guardada[0]}×{guardada[1]} px. Revisa la resolución."
+            return True, "Configuración cargada." + aviso
+
     # ------------------------------------------------- zona de medición (ROI)
     def _roi_efectivo(self, ancho, alto):
-        """Zona vigente para un cuadro de ancho×alto: el cuadro completo si no se personalizó;
+        """Zona vigente para un cuadro de ancho×alto: la zona calibrada si no se personalizó;
         si se personalizó para otra resolución, se recorta a este cuadro."""
         if self.roi is None:
-            return (0, 0, ancho, alto)
+            return self.roi_calibrada
         x, y, w, h = self.roi
         x = min(max(x, 0), max(ancho - 1, 0))
         y = min(max(y, 0), max(alto - 1, 0))
         return (x, y, max(1, min(w, ancho - x)), max(1, min(h, alto - y)))
 
     def _configurar(self, pipeline, cuadro, sesion=None):
-        """Aplica al pipeline los umbrales y la zona vigentes para este cuadro. Si hay sesión,
-        deja en ella la configuración exacta con que se mide (queda en cada fila del CSV)."""
-        self._aplicar_hsv(pipeline)
         alto, ancho = cuadro.shape[:2]
-        pipeline.calibrador.valid_roi = list(self._roi_efectivo(ancho, alto))
+        roi = self._roi_efectivo(ancho, alto)
+        cal = pipeline.calibrador
+        cal.valid_roi = list(roi)
         if sesion is not None:
-            minimo, maximo = self.hsv
-            sesion.version_calibracion = f"{pipeline.version_calibracion}; hsv={list(minimo)}-{list(maximo)}"
+            validada = "sí" if cal.validated else "no"
+            sesion.version_calibracion = (f"px_per_mm={cal.scale_px_per_mm}; validada={validada}; "
+                                         f"roi={list(roi)}; dist_cm={self.distancia_cm:g}")
 
     def _dim_cuadro(self):
         """(ancho, alto) del último cuadro mostrado, o None si aún no hay ninguno."""
@@ -314,10 +352,10 @@ class Motor:
             return self._roi_cambiado(str([x, y, ancho, alto]))
 
     def restablecer_roi(self):
-        """Vuelve a medir sobre el cuadro completo (es el valor por defecto)."""
+        """Restaura la zona calibrada que usa la consola."""
         with self.lock:
             self.roi = None
-            return self._roi_cambiado("cuadro completo")
+            return self._roi_cambiado("zona calibrada")
 
     # ------------------------------------------------------------ control
     def iniciar(self):
@@ -328,6 +366,11 @@ class Motor:
                 return False, "Ya hay una sesión en curso"
             if not any(it["estado"] == EN_ESPERA for it in self.cola):
                 return False, "No quedan archivos en espera. Usa Repetir para reprocesar la cola."
+            try:
+                self._modelo()
+            except Exception as exc:
+                self.mensaje = f"No se pudo cargar YOLO ({PESOS.name}). Revisa los pesos y las dependencias: {exc}"
+                return False, self.mensaje
             if self._lote is None:
                 self._lote = time.strftime("S%Y%m%d_%H%M%S")
             self.cuadros, self.t_inicio = 0, time.perf_counter()
@@ -377,8 +420,8 @@ class Motor:
             self.sesion, self.ultimo, self._lote = None, None, None
             self.frame_id = self.cuadros = 0
             self.interrumpida = self.pausada = False
-            if self.frame_vista is not None:
-                self._previsualizar()
+            if self.cola:
+                self._mirar(self.cola[0]["fuente"])
             self.estado = LISTO if self.cola else ESPERANDO
             self.mensaje = (f"{len(self.cola)} archivo(s) en la cola. Presiona Iniciar."
                             if self.cola else "Esperando imagen/video")
@@ -399,16 +442,18 @@ class Motor:
                 if detener.is_set():
                     break
                 with self.lock:
+                    # Siempre tomamos el primero que siga en espera, así da lo mismo si alguien
+                    # quita o reordena la cola mientras se procesa otro archivo.
                     item = next((it for it in self.cola if it["estado"] == EN_ESPERA), None)
                     if item is None or not self._vigente(detener):
                         break
                     self._n_sesion += 1
                     nombre = item["fuente"][2]
-                    sesion = SesionRegistro(f"{self._lote}-{self._n_sesion}", nombre, "")
+                    sesion = SessionRegistry(f"{self._lote}-{self._n_sesion}", nombre, "")
                     item["estado"], item["sesion"] = EN_PROCESO, sesion
                     self.sesion, self.interrumpida = sesion, False
-                    pipeline = PipelineInspeccion()
-                    sesion.incidencia("Calibración", pipeline.estado_calibracion, unica=True)
+                    pipeline = InspeccionYOLO(self._modelo(), self.lock_modelo, nombre, _es_imagen(item["fuente"]))
+                    sesion.incidencia("Calibración", self.calibracion, unica=True)
                     hechos = sum(1 for it in self.cola if it["estado"] != EN_ESPERA)
                     self.mensaje = f"Procesando {nombre} ({hechos} de {len(self.cola)})…"
                 if _es_imagen(item["fuente"]):
@@ -434,11 +479,14 @@ class Motor:
             if not self._vigente(detener):
                 return
             if frame is None:  # error de lectura (sección 6.1): se marca y se sigue con el resto
-                sesion.incidencia("Fuente", f"No se pudo leer la imagen {ruta.name}")
+                # Se informa el nombre que eligió el usuario, no el de la copia temporal (fuente_N.ext).
+                nombre = item["fuente"][2]
+                sesion.incidencia("Fuente", f"No se pudo leer la imagen {nombre}")
                 item["estado"] = ERROR
-                self.mensaje = f"Error de lectura en {ruta.name}"
+                self.mensaje = f"Error de lectura en {nombre}"
                 return
             self.frame_vista = frame
+            self.foto_vista = True
             self._configurar(pipeline, frame, sesion)
         try:
             resultado = pipeline.procesar(frame)
@@ -448,17 +496,18 @@ class Motor:
                     sesion.incidencia("Procesamiento", f"No evaluable: {exc}")
                     item["estado"] = ERROR
             return
-        self._aplicar(resultado, {"frame_idx": 1, "timestamp": time.time()}, sesion, detener)
+        self._aplicar(resultado, pipeline, {"frame_idx": 1, "timestamp": time.time()}, sesion, detener)
         with self.lock:
             if self._vigente(detener):
                 sesion.confirmar_ausentes(set())
-                sesion.cerrar("Cierre de sesión")
+                sesion.cerrar("Confirmado")
                 item["estado"] = TERMINADO
 
     def _procesar_video(self, item, pipeline, sesion, detener):
         tipo, valor, _ = item["fuente"]
         origen = str(valor) if tipo == "archivo" else int(valor)
         fuente = VideoSource(source=origen, session_id=sesion.id_sesion)
+        esperados = self._cuadros_esperados(fuente, tipo)
         try:
             while not detener.is_set():
                 self._esperar_pausa(detener)  # en pausa no se lee ningún cuadro: al continuar sigue donde quedó
@@ -467,9 +516,9 @@ class Motor:
                 t0 = time.perf_counter()
                 estado, meta, cuadro = fuente.read_frame()
                 if meta["suspend_observations"]:
-                    self._fuente_terminada(estado, meta, sesion, item, detener)
+                    self._fuente_terminada(estado, meta, sesion, item, detener, esperados)
                     break
-                with self.lock:  # recoge los sliders y la zona también durante el video
+                with self.lock:  # recoge la zona también durante el video
                     self._configurar(pipeline, cuadro, sesion)
                 try:
                     resultado = pipeline.procesar(cuadro)
@@ -478,35 +527,74 @@ class Motor:
                         if not detener.is_set():
                             sesion.incidencia("Procesamiento",
                                               f"Cuadro {meta['frame_idx']} no evaluable: {exc}")
-                    continue
-                self._aplicar(resultado, meta, sesion, detener)
+                            sesion.cerrar("Interrumpido")
+                            item["estado"] = ERROR
+                            self.mensaje = f"Error al procesar {item['fuente'][2]} con YOLO: {exc}"
+                    break
+                self._aplicar(resultado, pipeline, meta, sesion, detener)
+                # Dormimos solo lo que falte para llegar a unos 25 cuadros por segundo. Si el
+                # análisis tarda más que eso no esperamos nada y el video va más lento (la
+                # latencia real, RNF2, todavía no se mide). Usamos wait y no sleep para que
+                # "Detener" corte la espera al tiro.
                 detener.wait(max(0.0, PERIODO_CUADRO - (time.perf_counter() - t0)))
         finally:
+            # Pase lo que pase (fin del video, error o Detener) hay que soltar el archivo o la cámara.
             fuente.release()
             with self.lock:
                 if self._vigente(detener) and item["estado"] == EN_PROCESO:
-                    sesion.cerrar("Cierre de sesión")
+                    sesion.cerrar("Cerrado por interrupción del operador" if detener.is_set() else "Cerrado por fin de video")
                     item["estado"] = DETENIDO if detener.is_set() else TERMINADO
 
-    def _aplicar(self, resultado, meta, sesion, detener):
+    def _aplicar(self, resultado, pipeline, meta, sesion, detener):
         with self.lock:
             if detener.is_set() or not self._vigente(detener):
                 return  # sesión descartada con Repetir: no contaminar la siguiente
-            for obs in resultado.observaciones:
-                if obs.id is None and not obs.valida:
-                    sesion.incidencia("Segmentación", f"{obs.causa} (no se mide)", unica=True)
-                sesion.observar(obs, meta["frame_idx"], meta["timestamp"])
-            sesion.confirmar_ausentes(resultado.ids_activos)
+            if resultado.recortados:
+                sesion.incidencia("Segmentación", "Máscara cortada por el borde (no se mide)", unica=True)
+            resultado.registrar(sesion, pipeline.ev, meta["frame_idx"], meta["timestamp"])
             self.ultimo = resultado
             self.frame_id += 1
             self.cuadros += 1
 
-    def _fuente_terminada(self, estado, meta, sesion, item, detener):
+    @staticmethod
+    def _cuadros_esperados(fuente, tipo):
+        """Cuadros que el archivo declara tener (0 si no se sabe: cámara o contenedor sin dato).
+
+        VideoSource no distingue un video que termina bien de uno cortado a la mitad: en ambos
+        casos la lectura falla igual. Contrastar lo leído con lo declarado es la forma de
+        detectar un archivo incompleto (RF11) sin tocar el módulo de adquisición.
+        """
+        if tipo != "archivo" or fuente.cap is None:
+            return 0
+        try:
+            return max(0, int(fuente.cap.get(cv2.CAP_PROP_FRAME_COUNT)))
+        except (TypeError, ValueError):
+            return 0
+
+    @staticmethod
+    def _archivo_incompleto(leidos, esperados):
+        """True si faltan más cuadros que la tolerancia (2 % o 2 cuadros, lo que sea mayor).
+
+        La tolerancia evita falsos avisos: algunos contenedores declaran un total aproximado.
+        """
+        return esperados > 0 and (esperados - leidos) > max(2, esperados * 0.02)
+
+    def _fuente_terminada(self, estado, meta, sesion, item, detener, esperados=0):
         with self.lock:
             if detener.is_set() or not self._vigente(detener):
                 return
             if estado == SourceState.EOF and meta["frame_idx"] > 0:
-                self.mensaje = f"Fin de {item['fuente'][2]}"
+                if not self._archivo_incompleto(meta["frame_idx"], esperados):
+                    self.mensaje = f"Fin de {item['fuente'][2]}"
+                    return
+                # El archivo terminó antes de lo que declara: no es un fin normal (RF11).
+                causa = (f"Archivo incompleto: se leyeron {meta['frame_idx']} de "
+                         f"{esperados} cuadros")
+                sesion.incidencia("Fuente", causa)
+                sesion.cerrar("Interrumpido")
+                item["estado"] = INTERRUMPIDO
+                self.interrumpida = True  # RF8: lo visible ya no es una observación actual
+                self.mensaje = f"Fuente interrumpida: {item['fuente'][2]}. {causa}."
                 return
             causa = ("No se pudo abrir la fuente" if meta["frame_idx"] == 0
                      else "Se perdió la señal de la fuente")
@@ -526,7 +614,7 @@ class Motor:
             r = self.ultimo
             if r is None:
                 return None, self.frame_id
-            img = {"detecciones": r.anotado, "mascara": r.mascara_hsv,
+            img = {"detecciones": r.anotado, "mascara": r.mascara,
                    "limpia": r.mascara_limpia}.get(vista, r.anotado)
             return img, self.frame_id
 
@@ -534,13 +622,11 @@ class Motor:
         with self.lock:
             ahora = self._t_pausa if self.pausada else time.perf_counter()
             seg = max(ahora - self.t_inicio, 1e-6) if self.t_inicio else 1.0
+            # El navegador pregunta esto cada 300 ms (polling), así que acá solo se arman
+            # diccionarios simples con lo que ya hay en memoria; nada pesado mientras se tiene el lock.
             obs, reg, inc = [], [], []
             if self.ultimo:
-                obs = [{"id": o.id, "ancho_px": o.ancho_px, "ancho_mm": o.ancho_mm,
-                        "calibre": o.calibre, "estado_calibre": o.estado_calibre,
-                        "madurez": o.madurez, "manchas": o.manchas,
-                        "validez": o.validez, "valida": o.valida and o.en_zona}
-                       for o in self.ultimo.observaciones]
+                obs = observaciones_actuales(self.ultimo)
             sesiones = self._sesiones()
             for s in sesiones:
                 reg += [{k: v for k, v in f.items() if not k.startswith("_")}
@@ -562,13 +648,14 @@ class Motor:
                 "ocupado": self._ocupado(), "interrumpida": self.interrumpida, "pausada": self.pausada,
                 "calibracion": self.calibracion,
                 "calibracion_cfg": {"distancia_cm": self.distancia_cm},
-                "hsv": {"min": list(self.hsv[0]), "max": list(self.hsv[1]),
-                        "defecto_min": list(HSV_DEFECTO[0]), "defecto_max": list(HSV_DEFECTO[1])},
+                "modelo": PESOS.name,
                 "roi": {"valor": roi, "cuadro": list(dim) if dim else None, "personalizada": self.roi is not None},
                 "observaciones": obs, "registro": reg, "incidencias": inc,
                 "puede_guardar": any(s.filas for s in sesiones),
             }
 
+    # Para las gráficas solo cuentan los registros definitivos: los provisionales todavía pueden
+    # cambiar de valor (el tomate sigue a la vista), así que se informan aparte, sin graficarlos.
     def dashboard_json(self):
         with self.lock:
             sesiones = self._sesiones()

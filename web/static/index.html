@@ -12,7 +12,7 @@
 <body>
 <header class="barra">
   <div class="marca"><span class="logo" aria-hidden="true">🍅</span>
-    <div><h1>AgroVision</h1><p>Para la inspección visual de tomates</p></div></div>
+    <div><h1>AgroVision</h1><p>Inspección de tomates con YOLO</p></div></div>
 </header>
 
 <main class="rejilla">
@@ -21,8 +21,7 @@
     <div class="tarjeta">
       <div class="tabs did" role="tablist" aria-label="Vista del procesamiento">
         <button class="tab activa" data-vista="detecciones" role="tab">1 · Detecciones</button>
-        <button class="tab did" data-vista="mascara" role="tab">2a · Máscara HSV</button>
-        <button class="tab did" data-vista="limpia" role="tab">2b · Máscara limpia</button>
+        <button class="tab did" data-vista="mascara" role="tab">2 · Máscara YOLO</button>
       </div>
       <div class="visor">
         <img id="video" alt="Video en inspección">
@@ -36,24 +35,14 @@
       </div>
       <div class="fila">
         <span id="roi-txt" class="chico">Zona de medición: aparece sobre la imagen cuando hay un cuadro</span>
-        <button id="btn-roi-reset" class="sec" title="Vuelve a medir sobre todo el cuadro">Restablecer zona</button>
+        <button id="btn-roi-reset" class="sec" title="Restaura la zona del archivo de calibración">Restablecer zona</button>
       </div>
       <p id="explica" class="explica did"></p>
     </div>
 
     <details class="tarjeta menu">
       <summary>Ajustes</summary>
-      <details class="submenu">
-        <summary>HSV</summary>
-        <p class="explica">Mueve los límites y mira cómo cambia la <b>máscara</b> (pestaña 2a). H = tono de color,
-          S = saturación, V = brillo. Con una imagen cargada verás una vista previa; para registrar con estos
-          valores presiona <b>Iniciar</b>. Con video, el cambio se aplica en caliente.</p>
-        <div class="sliders" id="sliders"></div>
-        <div class="fila">
-          <button id="btn-hsv-reset" class="sec">Restablecer valores por defecto</button>
-          <span id="hsv-nota" class="chico"></span>
-        </div>
-      </details>
+      <p class="explica">Modelo YOLO: especies_v3_best.pt. Confirmación de tomate en video y cámara: 5 cuadros con confianza ≥ 0,60. En foto: 1 cuadro con confianza ≥ 0,80.</p>
       <details class="submenu">
         <summary>Calibración</summary>
         <p class="explica">La distancia de la cámara a la superficie donde están los tomates se guarda en
@@ -64,6 +53,17 @@
             <input id="calib-dist" type="number" min="10" max="500" step="1" value="90"></label>
           <button id="btn-calib" class="sec">Aplicar</button>
           <span id="calib-nota" class="chico"></span>
+        </div>
+      </details>
+      <details class="submenu">
+        <summary>Configuración</summary>
+        <p class="explica">Guarda la zona de medición actual en <code>config/interfaz.json</code>
+          para volver a usarla en otra sesión. No modifica la calibración (<code>config/calib.json</code>).
+          Si la zona se guardó con otra resolución, se te avisa al cargarla.</p>
+        <div class="fila">
+          <button id="btn-cfg-guardar" class="sec">Guardar configuración</button>
+          <button id="btn-cfg-cargar" class="sec">Cargar configuración</button>
+          <span id="cfg-nota" class="chico"></span>
         </div>
       </details>
       <details class="submenu">
@@ -137,7 +137,7 @@
       <div id="p-actual" class="panel">
         <p id="titulo-actual" class="chico">Sin observaciones</p>
         <div class="tabla-caja"><table>
-          <thead><tr><th>ID</th><th>Ancho px</th><th>Ancho mm</th><th>Calibre</th>
+          <thead><tr><th>ID</th><th>Tipo</th><th>Ancho px</th><th>Ancho mm</th><th>Peso g</th><th>Calibre</th>
             <th>Madurez</th><th>Manchas</th><th>Validez</th></tr></thead>
           <tbody id="t-actual"></tbody></table></div>
         <p id="estado-calibre" class="chico"></p>
@@ -146,7 +146,8 @@
       <div id="p-registro" class="panel" hidden>
         <p id="titulo-registro" class="chico">Una fila por tomate (por ID), no por cuadro.</p>
         <div class="tabla-caja"><table>
-          <thead><tr><th>Archivo</th><th>ID</th><th>Cuadro</th><th>Ancho mm</th><th>Calibre</th></tr></thead>
+          <thead><tr><th>Archivo</th><th>ID</th><th>Tipo</th><th>Cuadro</th><th>Ancho mm</th><th>Peso g</th>
+            <th>Calibre</th><th>Madurez</th><th>Manchas</th></tr></thead>
           <tbody id="t-registro"></tbody></table></div>
       </div>
 

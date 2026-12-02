@@ -21,7 +21,7 @@ import numpy as np
 from funciones.caracteristicas.calib import Calibrator
 from funciones.caracteristicas.perfiles import Perfil
 from funciones.segmentación.seg import ClassicSegmenter
-from main_test import Evaluadores, evaluate_instances  # misma lógica que la línea de comandos
+from funciones.inspeccion import Evaluadores, evaluate_instances  # misma lógica que la línea de comandos
 
 try:  # la rama de seguimiento mueve track.py a funciones/tracking/
     from funciones.tracking.track import CentroidTracker

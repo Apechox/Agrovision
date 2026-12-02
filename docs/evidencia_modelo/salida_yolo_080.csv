@@ -1,0 +1,11 @@
+﻿Sesión;Hora;Fuente;ID;Cuadro;Tipo;Ancho (px);Ancho (mm);Peso (g);Calibre;Madurez;Manchas
+SESION_01;22:30:17;dataset\videos\SET1-CEBOLLAS-TOMATES.mp4;1;60;Tomate;53;54,08;59,4;Pequeño;Maduro;Sin manchas
+SESION_01;22:30:23;dataset\videos\SET1-CEBOLLAS-TOMATES.mp4;3;94;Tomate;54;55,1;62,8;Pequeño;Maduro;Sin manchas
+SESION_01;22:30:28;dataset\videos\SET1-CEBOLLAS-TOMATES.mp4;4;122;Tomate;55;56,12;66,3;Mediano;Maduro;Sin manchas
+SESION_01;22:30:36;dataset\videos\SET1-CEBOLLAS-TOMATES.mp4;6;175;Tomate;53;54,08;59,4;Pequeño;Maduro;Sin manchas
+SESION_01;22:30:42;dataset\videos\SET1-CEBOLLAS-TOMATES.mp4;7;213;Tomate;51;52,04;53,0;Pequeño;Maduro;Sin manchas
+SESION_01;22:30:48;dataset\videos\SET1-CEBOLLAS-TOMATES.mp4;10;248;Tomate;54;55,1;62,8;Pequeño;Maduro;Sin manchas
+SESION_01;22:30:56;dataset\videos\SET1-CEBOLLAS-TOMATES.mp4;13;296;Tomate;53;54,08;59,4;Pequeño;Maduro;Sin manchas
+SESION_01;22:31:02;dataset\videos\SET1-CEBOLLAS-TOMATES.mp4;16;335;Tomate;52;53,06;56,1;Pequeño;Maduro;Sin manchas
+SESION_01;22:31:06;dataset\videos\SET1-CEBOLLAS-TOMATES.mp4;17;354;Tomate;51;52,04;53,0;Pequeño;Maduro;Sin manchas
+SESION_01;22:31:14;dataset\videos\SET1-CEBOLLAS-TOMATES.mp4;18;406;Tomate;53;54,08;59,4;Pequeño;Maduro;Sin manchas

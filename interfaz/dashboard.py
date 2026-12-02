@@ -2,7 +2,8 @@
 DASHBOARD (sección 6.2.2): tres gráficos de torta sobre los registros definitivos.
 
 - Solo cuenta filas NO provisionales (los provisionales no entran a agregados finales).
-- Madurez y Calidad muestran "Sin datos" mientras A3.1/A3.2 no estén integradas.
+- Madurez y Calidad se grafican con los registros definitivos; "Sin datos" solo aparece si no
+  hay ninguno todavía.
 - El selector de fruto tiene solo "Tomate" porque es el único catálogo habilitado.
 """
 
@@ -29,6 +30,8 @@ def _torta(ax, conteo, titulo):
 
 
 def mostrar_dashboard(parent, sesion):
+    # matplotlib se importa acá y no arriba a propósito: si no está instalado, la ventana
+    # principal igual abre y solo el dashboard avisa que falta.
     try:
         from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
         from matplotlib.figure import Figure

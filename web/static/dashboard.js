@@ -111,7 +111,7 @@
       calibre: contar(definitivas, 'calibre'), madurez: contar(definitivas, 'madurez'),
       manchas: contar(definitivas, 'manchas'),
       porArchivo: resumenPorArchivo(definitivas),
-      estimadas: definitivas.some((f) => /estimad/i.test(f.estado_calibre)),
+      estimadas: definitivas.some((f) => /estimad|pendiente de validar/i.test(f.estado_calibre)),
     };
   }
 
@@ -177,7 +177,7 @@
     const bloque = (titulo, columnas, hijos, nota) =>
       `<section class="kpi-bloque"><h3>${esc(titulo)}</h3><div class="kpi-fila c${columnas}">${hijos}</div>` +
       `${nota ? `<p class="chico">${esc(nota)}</p>` : ''}</section>`;
-    const sinPeso = p.n ? '' : 'Sin datos de peso: la estimación (A3.4) aún no está integrada.';
+    const sinPeso = p.n ? '' : 'Sin estimación de peso para los registros seleccionados.';
     return `<div class="kpi-fila c2">${k('Tomates totales', r.definitivas.length)}${k('Archivos', archivos)}</div>` +
       bloque('Ancho [mm]', 3, k('Mín.', v(a, 'min')) + k('Medio', v(a, 'media')) + k('Máx.', v(a, 'max'))) +
       bloque('Peso [g]', 3, k('Mín.', v(p, 'min')) + k('Medio', v(p, 'media')) + k('Máx.', v(p, 'max')), sinPeso) +

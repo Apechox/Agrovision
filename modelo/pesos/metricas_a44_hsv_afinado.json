@@ -1,0 +1,117 @@
+{
+  "deteccion_geometrica": {
+    "yolo": {
+      "tp": 7113,
+      "fp": 8140,
+      "fn": 9513,
+      "precision": 0.466,
+      "exhaustividad": 0.428,
+      "iou_medio": 0.744,
+      "latencia_media_ms": 38.5
+    },
+    "clasico": {
+      "tp": 1086,
+      "fp": 3489,
+      "fn": 15540,
+      "precision": 0.237,
+      "exhaustividad": 0.065,
+      "iou_medio": 0.672,
+      "latencia_media_ms": 15.9
+    }
+  },
+  "deteccion_geometrica_clasico_por_especie": {
+    "tomate": {
+      "tp": 188,
+      "fp": 1315,
+      "fn": 1808,
+      "precision": 0.125,
+      "exhaustividad": 0.094,
+      "iou_medio": 0.727
+    },
+    "uva": {
+      "tp": 0,
+      "fp": 324,
+      "fn": 647,
+      "precision": 0.0,
+      "exhaustividad": 0.0,
+      "iou_medio": 0.0
+    },
+    "frutilla": {
+      "tp": 120,
+      "fp": 215,
+      "fn": 1012,
+      "precision": 0.358,
+      "exhaustividad": 0.106,
+      "iou_medio": 0.699
+    },
+    "manzana": {
+      "tp": 768,
+      "fp": 1546,
+      "fn": 11517,
+      "precision": 0.332,
+      "exhaustividad": 0.063,
+      "iou_medio": 0.655
+    },
+    "pimenton": {
+      "tp": 10,
+      "fp": 89,
+      "fn": 556,
+      "precision": 0.101,
+      "exhaustividad": 0.018,
+      "iou_medio": 0.634
+    }
+  },
+  "clasificacion_por_especie_yolo": {
+    "tomate": {
+      "tp": 1679,
+      "fp": 360,
+      "fn": 317,
+      "precision": 0.823,
+      "exhaustividad": 0.841,
+      "iou_medio": 0.874
+    },
+    "uva": {
+      "tp": 363,
+      "fp": 112,
+      "fn": 284,
+      "precision": 0.764,
+      "exhaustividad": 0.561,
+      "iou_medio": 0.757
+    },
+    "frutilla": {
+      "tp": 1043,
+      "fp": 107,
+      "fn": 89,
+      "precision": 0.907,
+      "exhaustividad": 0.921,
+      "iou_medio": 0.891
+    },
+    "manzana": {
+      "tp": 3755,
+      "fp": 7347,
+      "fn": 8530,
+      "precision": 0.338,
+      "exhaustividad": 0.306,
+      "iou_medio": 0.647
+    },
+    "pimenton": {
+      "tp": 272,
+      "fp": 215,
+      "fn": 294,
+      "precision": 0.559,
+      "exhaustividad": 0.481,
+      "iou_medio": 0.698
+    }
+  },
+  "umbral_iou": 0.5,
+  "hsv_min_clasico": [
+    0,
+    70,
+    40
+  ],
+  "hsv_max_clasico": [
+    10,
+    255,
+    255
+  ]
+}
