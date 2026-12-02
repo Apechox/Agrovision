@@ -204,6 +204,7 @@ function render(s) {
   $('#btn-dash').classList.toggle('lista', completa);
   $('#btn-dash').title = completa ? 'Muestra completa: abre el dashboard' : 'Abre el dashboard (también sirve para cargar un CSV)';
 
+  $('#calib-activa').textContent = s.calibracion || '';
   if (s.calibracion_cfg && document.activeElement !== $('#calib-dist')) $('#calib-dist').value = s.calibracion_cfg.distancia_cm;
 
   $('#titulo-actual').textContent = s.interrumpida

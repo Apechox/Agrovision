@@ -164,16 +164,16 @@ def main():
             max_disappeared=args.max_disappeared,
         )
 
-    calibrator = Calibrator()
+    fuente = str(args.foto or args.video or "camara_0")
+    calibrator = Calibrator(fuente=fuente)
     if args.calib_validada:
         calibrator.validated = True
 
-    fuente = str(args.foto or args.video or "camara_0")
     ev = Evaluadores(perfil, calibrator, fuente)
 
     registry = None
     if args.salida_csv:
-        altura_mm = perfil.seccion("calibre").get("altura_camara_mm")
+        altura_mm = calibrator.altura_para_calibre(perfil.seccion("calibre"))
         version_cal = describir_calibracion(
             calibrator.scale_px_per_mm,
             getattr(calibrator, "validated", False),

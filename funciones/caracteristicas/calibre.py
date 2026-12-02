@@ -6,11 +6,11 @@ clasifica según los intervalos del perfil. No es el diámetro máximo 3D.
 Efecto de la altura (sección 5.4): la escala px/mm del Calibrator corresponde al plano
 de la cinta. La parte más ancha de un fruto casi esférico está a h ≈ d/2 sobre la cinta,
 por lo que se ve ampliada por H / (H - h). Con H = altura de la cámara sobre la cinta
-(perfil: calibre.altura_camara_mm) se resuelve en forma cerrada:
+(indicada por el montaje o explícitamente en el perfil) se resuelve en forma cerrada:
 
         d = d0 / (1 + d0 / (2 H)),      d0 = ancho_px / escala_cinta
 
-Si H es null, NO se corrige y el resultado se marca como "sin corrección de altura".
+Cuando ambas alturas están ausentes, el resultado se marca como "sin corrección de altura".
 
 Estados: Válido | Provisional | No evaluable | Fuera de rango
   - Provisional: hay medida, pero la calibración aún no se validó con pie de metro
@@ -53,7 +53,7 @@ class CalibreEvaluator:
                 return c["nombre"]
         return None
 
-    def evaluate(self, obj, calibrator):
+    def evaluate(self, obj, calibrator, resolucion=None):
         if not self.perfil.aplica("calibre"):
             return self._res(NO_APLICA, "El perfil no define calibre", en_zona=True)
 
@@ -63,12 +63,15 @@ class CalibreEvaluator:
         if obj.get("is_valid_mask") is False:
             return self._res(NO_EVALUABLE, "Máscara recortada o ambigua")
 
+        if calibrator.resolucion and resolucion != calibrator.resolucion:
+            return self._res(NO_EVALUABLE, f"El montaje {calibrator.montaje} requiere resolución {calibrator.resolucion}")
+
         escala = getattr(calibrator, "scale_px_per_mm", None)
         if not escala or escala <= 0:
             return self._res(NO_EVALUABLE, "Sin escala px/mm")
 
         d = float(calibrator.pixels_to_mm(self._dimension_px(obj)))
-        H = self.cfg.get("altura_camara_mm")
+        H = calibrator.altura_para_calibre(self.cfg)
         corregida = False
         if H:
             d = d / (1.0 + d / (2.0 * H))

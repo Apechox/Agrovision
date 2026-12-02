@@ -52,7 +52,7 @@ def evaluate_instances(frame, tracked, ev):
     results = []
     for obj in tracked:
         mask = instance_mask((h, w), obj["contour"])
-        calibre = ev.calibre.evaluate(obj, ev.calibrator)
+        calibre = ev.calibre.evaluate(obj, ev.calibrator, (w, h))
 
         if obj.get("is_valid_mask") is False:
             mad = _no_evaluable("Máscara recortada o ambigua")

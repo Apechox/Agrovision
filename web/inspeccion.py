@@ -13,12 +13,12 @@ PESOS = RAIZ / "modelo" / "pesos" / "especies_v3_best.pt"
 
 
 class InspeccionYOLO:
-    def __init__(self, segmentador, lock_modelo, fuente, foto):
+    def __init__(self, segmentador, lock_modelo, fuente, foto, calibrador=None):
         self.segmentador = segmentador
         self.lock_modelo = lock_modelo
         self.seguidor = CentroidTracker()
         self.confirmador = confirmador_para_fuente(foto)
-        self.calibrador = Calibrator(CONFIG_CALIB)
+        self.calibrador = calibrador or Calibrator(CONFIG_CALIB, fuente)
         self.ev = Evaluadores(Perfil.cargar("tomate"), self.calibrador, fuente)
 
     def procesar(self, frame):

@@ -76,10 +76,7 @@ class Motor:
         self.segmentador = None
         self.lock_modelo = threading.Lock()
         self.roi = None  # None usa el rectángulo original de calibración, igual que la consola.
-        calibrador = Calibrator(CONFIG_CALIB)
-        self.roi_calibrada = tuple(calibrador.valid_roi)
-        self.calibracion = "Calibrado" if calibrador.validated else "Estimado (calibración pendiente de validar)"
-        self.distancia_cm = calibrador.camera_height_mm / 10
+        self._seleccionar_calibracion(None)
         self.frame_vista = None
         self.foto_vista = False
         self._n_archivo = 0         # para nombres únicos de subida
@@ -130,6 +127,7 @@ class Motor:
             if self.cola:
                 return False, "Vacía la cola antes de usar la cámara"
             self.cola.append({"fuente": ("camara", int(n), f"Cámara {int(n)}"), "estado": EN_ESPERA, "sesion": None})
+            self._seleccionar_calibracion(None)
             self.frame_vista = None
             self.estado, self.mensaje = LISTO, f"Cámara {int(n)} lista. Presiona Iniciar."
             return True, self.mensaje
@@ -167,6 +165,7 @@ class Motor:
 
     def _tras_cambio_de_cola(self):
         if not self.cola:
+            self._seleccionar_calibracion(None)
             self.sesion, self.ultimo, self.frame_vista, self._lote = None, None, None, None
             self.frame_id = self.cuadros = 0
             self.interrumpida = False
@@ -174,9 +173,19 @@ class Motor:
         elif not self._ocupado():
             self.sesion = next((it["sesion"] for it in reversed(self.cola) if it["sesion"]), None)
 
+    def _seleccionar_calibracion(self, nombre):
+        self.nombre_fuente = nombre
+        self.calibrador = Calibrator(CONFIG_CALIB, nombre)
+        self.roi_calibrada = tuple(self.calibrador.valid_roi)
+        self.distancia_cm = self.calibrador.camera_height_mm / 10
+        self.calibracion = "Calibrado" if self.calibrador.validated else "Estimado (calibración pendiente de validar)"
+        if self.calibrador.montaje:
+            self.calibracion += f" · {self.calibrador.montaje} · {self.calibrador.scale_px_per_mm:.4f} px/mm"
+
     def _mirar(self, fuente):
         """Muestra el primer cuadro de la fuente recién agregada para poder ajustar la zona
         antes de iniciar (no toca el registro)."""
+        self._seleccionar_calibracion(fuente[2])
         self.foto_vista = _es_imagen(fuente)
         self.frame_vista = self.ultimo = None
         self.frame_id += 1
@@ -205,7 +214,7 @@ class Motor:
     def _previsualizar(self):
         """Reprocesa el cuadro de vista previa con la configuración actual (sin tocar el registro)."""
         try:
-            pipeline = InspeccionYOLO(self._modelo(), self.lock_modelo, "Vista previa", self.foto_vista)
+            pipeline = InspeccionYOLO(self._modelo(), self.lock_modelo, self.nombre_fuente, self.foto_vista, self.calibrador)
             self._configurar(pipeline, self.frame_vista)
             self.ultimo = pipeline.procesar(self.frame_vista)
             self.frame_id += 1
@@ -235,15 +244,17 @@ class Motor:
                 except FileNotFoundError:
                     config = {}
                 mm = round(cm * 10, 1)
-                config["camera_height_mm"] = int(mm) if mm == int(mm) else mm  # 900, no 900.0
-                config["validated"] = False  # cambió la geometría: pendiente de verificación
+                destino = config["montajes"][self.calibrador.montaje] if self.calibrador.montaje else config
+                destino["camera_height_mm"] = int(mm) if mm == int(mm) else mm  # 900, no 900.0
+                destino["validated"] = False  # cambió la geometría: pendiente de verificación
                 tmp = Path(str(CONFIG_CALIB) + ".tmp")
                 tmp.write_text(json.dumps(config, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
                 tmp.replace(CONFIG_CALIB)
             except (OSError, ValueError) as exc:
                 return False, f"No se pudo guardar config/calib.json: {exc}"
-            self.distancia_cm = cm
-            self.calibracion = "Estimado (calibración pendiente de validar)"
+            self._seleccionar_calibracion(self.nombre_fuente)
+            if self.frame_vista is not None:
+                self._previsualizar()
             return True, (f"Distancia guardada: {cm:g} cm. Calibración pendiente de verificación: "
                           "la escala px/mm no se recalcula sola.")
 
@@ -452,7 +463,10 @@ class Motor:
                     sesion = SessionRegistry(f"{self._lote}-{self._n_sesion}", nombre, "")
                     item["estado"], item["sesion"] = EN_PROCESO, sesion
                     self.sesion, self.interrumpida = sesion, False
-                    pipeline = InspeccionYOLO(self._modelo(), self.lock_modelo, nombre, _es_imagen(item["fuente"]))
+                    self._seleccionar_calibracion(nombre)
+                    self.frame_vista = None
+                    self.foto_vista = _es_imagen(item["fuente"])
+                    pipeline = InspeccionYOLO(self._modelo(), self.lock_modelo, nombre, self.foto_vista, self.calibrador)
                     sesion.incidencia("Calibración", self.calibracion, unica=True)
                     hechos = sum(1 for it in self.cola if it["estado"] != EN_ESPERA)
                     self.mensaje = f"Procesando {nombre} ({hechos} de {len(self.cola)})…"
@@ -519,6 +533,10 @@ class Motor:
                     self._fuente_terminada(estado, meta, sesion, item, detener, esperados)
                     break
                 with self.lock:  # recoge la zona también durante el video
+                    if not self._vigente(detener):
+                        break
+                    if self.frame_vista is None:
+                        self.frame_vista = cuadro
                     self._configurar(pipeline, cuadro, sesion)
                 try:
                     resultado = pipeline.procesar(cuadro)
