@@ -1,0 +1,21 @@
+﻿pasada,video,id_manual,clase,cuadro_entrada,cuadro_salida,referencia_desde,referencia_hasta,cuadros_referencia,clasico_ids,clasico_estado,clasico_cuadros_id_individual,clasico_cuadros_sin_id_individual,clasico_cuadros_fusion,clasico_cuadros_ids_simultaneos,clasico_ids_fusion,clasico_cambios,yolo_ids,yolo_estado,yolo_cuadros_id_individual,yolo_cuadros_sin_id_individual,yolo_cuadros_fusion,yolo_cuadros_ids_simultaneos,yolo_ids_fusion,yolo_cambios,observacion_visual
+P02,SET1-SOLO-TOMATES-2.mp4,T01,tomate,18,124,28,112,85,1,único,85,0,0,0,,,1,único,85,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P02,SET1-SOLO-TOMATES-2.mp4,T02,tomate,43,149,54,137,84,2,único,84,0,0,0,,,2,único,84,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P02,SET1-SOLO-TOMATES-2.mp4,T03,tomate,67,173,77,161,85,3,único,85,0,0,0,,,3,único,85,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P02,SET1-SOLO-TOMATES-2.mp4,T04,tomate,94,194,101,183,83,4,único,83,0,0,0,,,4,único,83,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P02,SET1-SOLO-TOMATES-2.mp4,T05,tomate,115,221,125,209,85,5|8,cambiado,52,33,33,0,6,5@159 → 8@188,5,único,85,0,0,0,,,Tomate inferior del par T05–T06. El contacto es visible alrededor de F175. Se vuelve a separar y conserva su identidad física.
+P02,SET1-SOLO-TOMATES-2.mp4,T06,tomate,135,229,142,217,76,6,único,43,33,33,0,6,,6,único,76,0,0,0,,,Tomate superior del par T05–T06. Su posición permite distinguirlo durante el contacto con T05.
+P02,SET1-SOLO-TOMATES-2.mp4,T07,tomate,164,271,176,259,84,7,único,84,0,0,0,,,7,único,84,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P02,SET1-SOLO-TOMATES-2.mp4,T08,tomate,184,290,194,278,85,9,único,85,0,0,0,,,8,único,85,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P02,SET1-SOLO-TOMATES-2.mp4,T09,tomate,209,316,221,305,85,10,único,74,11,11,0,10|11,,9,único,85,0,0,0,,,Tomate más anaranjado y adelantado respecto a T10. En F295 los dos frutos se ven separados y el contorno clásico los une.
+P02,SET1-SOLO-TOMATES-2.mp4,T10,tomate,230,334,239,323,85,11,único,74,11,11,0,10|11,,10,único,85,0,0,0,,,Tomate rojo que viene detrás de T09. En F295 el video permite distinguir ambos aunque el contorno clásico los una.
+P03,SET1-SOLO-TOMATES.mp4,T01,tomate,8,115,18,104,87,1,único,87,0,0,0,,,1,único,87,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P03,SET1-SOLO-TOMATES.mp4,T02,tomate,33,138,42,126,85,2,único,85,0,0,0,,,2,único,85,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P03,SET1-SOLO-TOMATES.mp4,T03,tomate,56,161,63,149,87,3,único,87,0,0,0,,,3,único,87,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P03,SET1-SOLO-TOMATES.mp4,T04,tomate,80,189,91,177,87,4,único,87,0,0,0,,,4,único,87,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P03,SET1-SOLO-TOMATES.mp4,T05,tomate,109,216,119,204,86,5,único,86,0,0,0,,,5,único,86,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P03,SET1-SOLO-TOMATES.mp4,T06,tomate,126,235,138,223,86,6|10,cambiado,56,30,30,0,6,6@176 → 10@207,6,único,86,0,0,0,,,Tomate inferior y adelantado. Se distingue de T07 durante la unión causada por el contorno clásico. En F207 continúa con ID 10 en el flujo clásico.
+P03,SET1-SOLO-TOMATES.mp4,T07,tomate,149,247,156,235,80,7|6,cambiado,50,30,30,0,6,7@176 → 6@207,7,único,80,0,0,0,,,Tomate superior y retrasado respecto a T06. Se distinguen visualmente durante la unión clásica. En F207 el flujo clásico le transfiere el ID 6.
+P03,SET1-SOLO-TOMATES.mp4,T08,tomate,169,276,178,264,87,8,único,87,0,0,0,,,8,único,87,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P03,SET1-SOLO-TOMATES.mp4,T09,tomate,189,297,200,285,86,9,único,86,0,0,0,,,9,único,86,0,0,0,,,Sin incidencias consignadas en la revisión visual.
+P03,SET1-SOLO-TOMATES.mp4,T10,tomate,205,311,215,299,85,11,único,85,0,0,0,,,10,único,85,0,0,0,,,Sin incidencias consignadas en la revisión visual.

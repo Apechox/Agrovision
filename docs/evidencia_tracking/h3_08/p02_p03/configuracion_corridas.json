@@ -1,0 +1,110 @@
+[
+  {
+    "sha256_video": "55b55564332e9d74f8a81163eab803bbb186ef54e2e80182d829a855298de60b",
+    "fps": 29.919571045576408,
+    "dimensiones": [
+      640,
+      360
+    ],
+    "filtro": "Kalman",
+    "max_distance": 80,
+    "max_disappeared": 10,
+    "ambiguity_margin": 2,
+    "codigo": "dbb512bfd9babfe57bb8182d4ff5ece59e9092b6",
+    "opencv": "5.1.0",
+    "hsv_min": [
+      0,
+      70,
+      50
+    ],
+    "hsv_max": [
+      179,
+      255,
+      255
+    ],
+    "cuadros": 372,
+    "ids_emitidos": 11,
+    "segundos": 0.99,
+    "corrida": "P02_clasico_kalman_auditoria"
+  },
+  {
+    "sha256_video": "55b55564332e9d74f8a81163eab803bbb186ef54e2e80182d829a855298de60b",
+    "fps": 29.919571045576408,
+    "dimensiones": [
+      640,
+      360
+    ],
+    "filtro": "Kalman",
+    "max_distance": 80,
+    "max_disappeared": 10,
+    "ambiguity_margin": 2,
+    "codigo": "dbb512bfd9babfe57bb8182d4ff5ece59e9092b6",
+    "opencv": "5.1.0",
+    "pesos": "especies_v3_best.pt",
+    "sha256_pesos": "2a1e396a933b33b7a5762cb7644978e5c8c4fcd3201ae18588c8998de65c6c06",
+    "imgsz": 640,
+    "confianza_min": 0.25,
+    "dispositivo": "CPU",
+    "lote": 4,
+    "ultralytics": "8.4.225",
+    "torch": "2.15.0+cpu",
+    "cuadros": 372,
+    "ids_emitidos": 10,
+    "segundos": 22.58,
+    "corrida": "P02_yolo_kalman_auditoria"
+  },
+  {
+    "sha256_video": "d702125e8fe64802c856f7122f36b312055117f90993436b2d41c1537283e753",
+    "fps": 29.98673153471915,
+    "dimensiones": [
+      640,
+      360
+    ],
+    "filtro": "Kalman",
+    "max_distance": 80,
+    "max_disappeared": 10,
+    "ambiguity_margin": 2,
+    "codigo": "dbb512bfd9babfe57bb8182d4ff5ece59e9092b6",
+    "opencv": "5.1.0",
+    "hsv_min": [
+      0,
+      70,
+      50
+    ],
+    "hsv_max": [
+      179,
+      255,
+      255
+    ],
+    "cuadros": 339,
+    "ids_emitidos": 11,
+    "segundos": 0.82,
+    "corrida": "P03_clasico_kalman_auditoria"
+  },
+  {
+    "sha256_video": "d702125e8fe64802c856f7122f36b312055117f90993436b2d41c1537283e753",
+    "fps": 29.98673153471915,
+    "dimensiones": [
+      640,
+      360
+    ],
+    "filtro": "Kalman",
+    "max_distance": 80,
+    "max_disappeared": 10,
+    "ambiguity_margin": 2,
+    "codigo": "dbb512bfd9babfe57bb8182d4ff5ece59e9092b6",
+    "opencv": "5.1.0",
+    "pesos": "especies_v3_best.pt",
+    "sha256_pesos": "2a1e396a933b33b7a5762cb7644978e5c8c4fcd3201ae18588c8998de65c6c06",
+    "imgsz": 640,
+    "confianza_min": 0.25,
+    "dispositivo": "CPU",
+    "lote": 4,
+    "ultralytics": "8.4.225",
+    "torch": "2.15.0+cpu",
+    "cuadros": 339,
+    "ids_emitidos": 10,
+    "segundos": 18.95,
+    "corrida": "P03_yolo_kalman_auditoria"
+  }
+]
