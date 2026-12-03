@@ -4,7 +4,7 @@ import unittest
 import cv2
 import numpy as np
 
-from funciones.seg import ClassicSegmenter
+from funciones.segmentación.seg import ClassicSegmenter
 from funciones.tracking.track import CentroidTracker
 from funciones.tracking.track_kalman import KalmanCentroidTracker
 
