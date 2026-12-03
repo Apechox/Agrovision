@@ -62,3 +62,4 @@ Leyenda de tipo: **Cambio** (decisión nueva a aprobar) · **Adición** (algo qu
 | P10 | RNF4 manual de usuario | No existe |
 | P11 | Integración con la rama `vicferx/tracking-base-y-contrato` | Esa rama mueve `track.py` y `track_kalman.py` a `funciones/tracking/`. `interfaz/pipeline.py` ya acepta ambas ubicaciones. Al integrar, hay que revisar también su cambio en `interfaz/app.py` (que aún importa módulos inexistentes) |
 | P12 | Videos reales de la cinta (`dataset/video/*`, 464×832 px) | `config/calib.json` y la zona de medición no corresponden a estas grabaciones; las medidas en mm no son interpretables hasta calibrar (T2.5.1) |
+| P13 | Perfiles por especie (manzana, uva, frutilla, pimentón) | Solo existe perfil de tomate (`config/perfiles/tomate.json`). Limitación de recursos del equipo — no se generan perfiles adicionales en este hito; las demás especies usan el perfil de tomate por defecto |
