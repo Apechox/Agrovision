@@ -81,7 +81,7 @@ Para apagar el servidor, presiona `Ctrl+C` en la terminal.
    válida y centro dentro de la zona activa las medidas y el registro.
 5. Abre **Dashboard** para consultar las estadísticas de la sesión o cargar un
    CSV anterior.
-6. Usa **Guardar** para descargar los resultados disponibles de la sesión.
+6. Usa **Exportar** para descargar los resultados disponibles de la sesión.
 
 **Alcance de la entrega TEL328.** Las pruebas del montaje utilizan fotos y videos
 grabados. La captura en vivo mediante webcam, cámara externa o USB y la desconexión
@@ -95,7 +95,7 @@ de los registros tras un fallo de exportación.
 | Q | Seleccionar archivos |
 | W | Iniciar |
 | S | Pausar o continuar |
-| E | Guardar |
+| E | Exportar |
 | R | Repetir |
 | D | Abrir o cerrar el dashboard |
 | Esc | Cerrar el dashboard o detener el procesamiento |
