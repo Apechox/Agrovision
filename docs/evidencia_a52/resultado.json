@@ -1,0 +1,49 @@
+{
+  "fecha": "2026-12-02T21:51:01-03:00",
+  "revision": "6bfee17b5ab3622a3b413ccd08bf7712b1bd6e1b",
+  "sistema": "Fedora Linux 45 (KDE Plasma Desktop Edition)",
+  "arquitectura": "x86_64",
+  "python": "3.14.10",
+  "opencv": "5.0.0",
+  "torch": "2.11.0+cpu",
+  "ultralytics": "8.4.224",
+  "cuda": false,
+  "pesos": "especies_v3_best.pt",
+  "sha256_pesos": "2a1e396a933b33b7a5762cb7644978e5c8c4fcd3201ae18588c8998de65c6c06",
+  "T5.2.1": {
+    "video": "dataset/videos/SET1-CEBOLLAS-TOMATES.mp4",
+    "sha256": "93595e437fe35c33705bed77240bc02361f9cf261e53e2a2251adce2a21a2852",
+    "resolucion": [
+      640,
+      360
+    ],
+    "fps_nominal": 29.938271604938272,
+    "cuadros": 485,
+    "saltos_de_indice": 0,
+    "duracion_s": 26.952,
+    "fps_efectivos": 17.995,
+    "proceso_ms": {
+      "p50": 54.564,
+      "p95": 65.961
+    },
+    "lectura_hasta_registro_ms": {
+      "p50": 54.912,
+      "p95": 66.557
+    },
+    "estado": "Listo",
+    "registros": 13
+  },
+  "T5.2.2": {
+    "tipo_desconexion": "simulada en la lectura de cámara",
+    "ultimo_cuadro": 200,
+    "aviso_fuente": "Fuente interrumpida: Cámara 0 — PERDIDA_DE_SENAL. Se perdió la señal de la fuente.",
+    "registros_conservados": 5,
+    "fallo_exportacion": "Destino ocupado por un directorio; incidencia visible",
+    "filas_recuperadas": 5,
+    "sesion_interrumpida": "S20261202_215129-1",
+    "sesion_reiniciada": "S20261202_215141-2",
+    "cuadros_tras_reinicio": 10,
+    "estado_final": "Detenido",
+    "csv_anterior_intacto": true
+  }
+}

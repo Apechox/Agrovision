@@ -83,7 +83,12 @@ Para apagar el servidor, presiona `Ctrl+C` en la terminal.
    CSV anterior.
 6. Usa **Guardar** para descargar los resultados disponibles de la sesión.
 
-También puedes seleccionar una cámara que OpenCV reconozca en el equipo.
+**Alcance de la entrega TEL328.** Las pruebas del montaje utilizan fotos y videos
+grabados. La captura en vivo mediante webcam, cámara externa o USB y la desconexión
+física del dispositivo figuran como **NO APLICA**. La interfaz conserva el selector
+de cámara. El [informe de estabilidad y rendimiento](docs/evidencia_a52/README.md)
+documenta las pruebas sobre video, la pérdida simulada de señal y la recuperación
+de los registros tras un fallo de exportación.
 
 | Tecla | Acción |
 |---|---|

@@ -15,6 +15,12 @@ del equipo para los módulos que no son de OE4.
 | Latencia (RNF2) | ≤ 100 ms/imagen en GPU (RTX 2060 o equivalente); reportar también en CPU sin ser meta dura | Tiempo de `predict()`/`process()` en `evaluar_vs_clasico.py` | ~3 ms/imagen de inferencia pura ya observado en GPU |
 | Estabilidad (A5.2) | Procesar el video completo sin caída ni excepción no controlada; recuperación correcta tras desconexión simulada | Ejecución de extremo a extremo + prueba de desconexión | Pendiente T5.2.2 |
 
+**Estado al 02/12/2026.** T5.2.1 y T5.2.2 se ensayaron con P01 en CPU.
+Para esta entrega, la captura en vivo por webcam, cámara externa o USB y la
+desconexión física del dispositivo figuran como **NO APLICA**. La prueba de
+estabilidad incluye pérdida simulada de señal, reinicio y fallo real de escritura
+con recuperación del CSV. [Resultados y condiciones](evidencia_a52/README.md).
+
 ## Reglas de reporte
 
 1. Congelar versión de código y pesos del modelo antes de abrir los datos reservados.
